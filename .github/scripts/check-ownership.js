@@ -356,24 +356,33 @@ function checkOwnership({ branch, changes, repoRoot = process.cwd() }) {
   return { ok: errors.length === 0, errors };
 }
 
-function collectGitChanges({ cwd = process.cwd(), base, head }) {
-  const result = spawnSync(
-    'git',
-    ['diff', '--name-status', '-M', '-C', '-z', `${base}`, `${head}`],
-    { cwd, encoding: 'utf8' },
-  );
-  if (result.status !== 0) {
-    throw new Error(result.stderr || 'git diff failed');
-  }
-  return parseNameStatus(result.stdout);
-}
-
 function gitOutput(args, cwd) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
   if (result.status !== 0) {
     throw new Error(result.stderr || `git ${args.join(' ')} failed`);
   }
   return result.stdout.trim();
+}
+
+function resolveDiffBase(base, head, cwd) {
+  try {
+    return gitOutput(['merge-base', `${base}`, `${head}`], cwd);
+  } catch {
+    return base;
+  }
+}
+
+function collectGitChanges({ cwd = process.cwd(), base, head }) {
+  const diffBase = resolveDiffBase(base, head, cwd);
+  const result = spawnSync(
+    'git',
+    ['diff', '--name-status', '-M', '-C', '-z', `${diffBase}`, `${head}`],
+    { cwd, encoding: 'utf8' },
+  );
+  if (result.status !== 0) {
+    throw new Error(result.stderr || 'git diff failed');
+  }
+  return parseNameStatus(result.stdout);
 }
 
 function resolveCliRange(env, cwd) {
