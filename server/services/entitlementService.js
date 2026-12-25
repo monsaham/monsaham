@@ -19,14 +19,21 @@ class EntitlementService {
   }
 
   static can(tier, capability) {
-    return CAPABILITIES[tier].includes(capability);
+    const capabilities = CAPABILITIES[tier];
+    if (!capabilities) {
+      return false;
+    }
+    return capabilities.includes(capability);
   }
 
   static maxActiveAlerts(tier) {
     if (tier === 'free') {
       return FREE_ALERT_LIMIT;
     }
-    return MEMBER_ALERT_LIMIT;
+    if (tier === 'trial' || tier === 'member') {
+      return MEMBER_ALERT_LIMIT;
+    }
+    return 0;
   }
 }
 

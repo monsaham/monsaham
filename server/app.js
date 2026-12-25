@@ -4,7 +4,9 @@ const webhookRoutes = require('./routes/webhook');
 
 const app = express();
 
-app.use(express.json());
+// strict: false supaya body JSON `null` sampai ke route dan bisa ditolak 400,
+// bukan gagal parse lalu jatuh ke 500.
+app.use(express.json({ strict: false }));
 
 app.get('/health', (req, res) => {
   res.status(200).json({ message: 'OK' });
