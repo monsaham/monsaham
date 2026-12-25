@@ -35,6 +35,8 @@ const RESERVED_WORDS = new Set([
   ...FILLER_WORDS, ...ADVICE_WORDS, ...PRICE_SKIP_WORDS,
   'ribu', 'rb', 'dibawah', 'diatas',
 ]);
+const RIBU_SUFFIXES = new Set(['rb', 'ribu', 'k']);
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/g;
 
 function unknown() {
   return { intent: 'unknown' };
@@ -76,6 +78,8 @@ function keepParserChar(char) {
 
 function normalize(text) {
   let value = text.trim().toLowerCase();
+  // Buang kontrol dulu supaya input user tidak menabrak placeholder operator.
+  value = value.replace(CONTROL_CHAR_PATTERN, ' ');
   value = value.split('rata-rata').join('rata2');
   value = value.split('rata rata').join('rata2');
   // Placeholder dulu supaya '<' tidak memecah '<=' yang sudah dipisah.
@@ -152,11 +156,13 @@ function readPercentBps(tokens) {
 
 function readTargetPrice(tokens) {
   const priceTokens = tokens.filter((token) => !PRICE_SKIP_WORDS.has(token));
-  if (priceTokens.length === 0) {
-    return null;
+  if (priceTokens.length === 1) {
+    return parsePrice(priceTokens[0]);
   }
-  const joined = priceTokens.join('');
-  return parsePrice(joined) || parsePrice(priceTokens.join(' '));
+  if (priceTokens.length === 2 && RIBU_SUFFIXES.has(priceTokens[1])) {
+    return parsePrice(`${priceTokens[0]}${priceTokens[1]}`);
+  }
+  return null;
 }
 
 function parse(text) {
@@ -197,7 +203,11 @@ function parse(text) {
   const hasBelow = belowCount === 1;
   const hasAbove = aboveCount === 1;
   if (hasAvg && hasBelow && !hasAbove) {
-    return createAlert(symbol, 'below_avg_30d', null, null);
+    const avgRest = rest.filter((token) => token !== 'rata2' && !BELOW_WORDS.has(token));
+    if (avgRest.length === 0 || (avgRest.length === 1 && avgRest[0] === '30')) {
+      return createAlert(symbol, 'below_avg_30d', null, null);
+    }
+    return unknown();
   }
 
   const hasDrop = rest.includes('turun');

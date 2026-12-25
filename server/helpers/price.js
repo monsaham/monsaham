@@ -185,7 +185,7 @@ function formatBps(bps) {
   const tenths = Math.round(Math.abs(bps) / BPS_PER_TENTH_PERCENT);
   const whole = Math.trunc(tenths / 10);
   const decimal = tenths % 10;
-  const sign = bps < 0 ? MINUS_SIGN : '';
+  const sign = bps < 0 && tenths > 0 ? MINUS_SIGN : '';
   return `${sign}${whole},${decimal}%`;
 }
 
