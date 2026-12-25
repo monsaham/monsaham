@@ -50,6 +50,17 @@ describe('helpers/price parsePrice', () => {
     ['1,2555rb'],
     ['12.34.567'],
     ['3rbxx'],
+    ['rb'],
+    ['ribu'],
+    ['k'],
+    ['rp'],
+    ['3.'],
+    ['.5rb'],
+    ['3.0a0'],
+    ['3,5,0rb'],
+    ['9999999999999999'],
+    ['9007199254741rb'],
+    ['1,1234567890123456rb'],
     [null],
     [undefined],
     [3000],
@@ -90,6 +101,20 @@ describe('helpers/price tickSizeFor dan isValidTick', () => {
     ['3000'],
   ])('tickSizeFor(%j) → null untuk harga tidak sah', (price) => {
     expect(tickSizeFor(price)).toBeNull();
+  });
+
+  it('tickSizeFor mengembalikan null kalau tidak ada baris tabel yang cocok', () => {
+    let isolatedTickSizeFor;
+    jest.isolateModules(() => {
+      jest.doMock('../../config/constants', () => ({
+        ...jest.requireActual('../../config/constants'),
+        TICK_SIZE_TABLE: [{ below: 200, tick: 1 }],
+      }));
+      isolatedTickSizeFor = require('../../helpers/price').tickSizeFor;
+    });
+
+    expect(isolatedTickSizeFor(500)).toBeNull();
+    jest.dontMock('../../config/constants');
   });
 
   it.each([
