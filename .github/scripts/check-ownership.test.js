@@ -259,6 +259,41 @@ describe('cross-boundary violations', () => {
   });
 });
 
+describe('root package.json ownership for anti/', () => {
+  it('anti/11-eslint-prettier boleh menambah dan mengubah package.json dan package-lock.json di root', () => {
+    assertAllowed('anti/11-eslint-prettier', [
+      change('A', 'package.json'),
+      change('A', 'package-lock.json'),
+    ]);
+    assertAllowed('anti/11-eslint-prettier', [
+      change('M', 'package.json'),
+      change('M', 'package-lock.json'),
+    ]);
+  });
+
+  it('anti/11-eslint-prettier tetap ditolak untuk package.json dan package-lock.json di luar root', () => {
+    assertRejected('anti/11-eslint-prettier', [change('A', 'server/package.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('M', 'server/package.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('A', 'server/package-lock.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('M', 'server/package-lock.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('A', 'client/package.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('M', 'client/package.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('A', 'client/package-lock.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('M', 'client/package-lock.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('A', 'nested/package.json')]);
+    assertRejected('anti/11-eslint-prettier', [change('M', 'nested/package.json')]);
+  });
+
+  it('claude/, codex/, dan cline/ tetap ditolak untuk package.json dan package-lock.json di root', () => {
+    for (const branch of ['claude/5-alert-parser', 'codex/6-calendar-rules', 'cline/3-vite']) {
+      assertRejected(branch, [change('A', 'package.json')]);
+      assertRejected(branch, [change('M', 'package.json')]);
+      assertRejected(branch, [change('A', 'package-lock.json')]);
+      assertRejected(branch, [change('M', 'package-lock.json')]);
+    }
+  });
+});
+
 describe('owner-only files blocked on agent prefixes', () => {
   const agentBranches = [
     'claude/1-models',
