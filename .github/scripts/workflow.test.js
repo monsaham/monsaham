@@ -75,9 +75,15 @@ describe('CI workflow contract', () => {
     assert.equal(yaml.includes('git checkout main'), false);
   });
 
-  it('lint dan frontend bersifat kondisional dan jujur jika belum dikonfigurasi', () => {
+  it('lint root sungguhan dan frontend tetap jujur jika client belum ada', () => {
     const yaml = readWorkflow();
-    assert.match(yaml, /lint is not configured yet|lint belum dikonfigurasi/i);
+    const lintFrontend = yaml.slice(yaml.indexOf('name: Lint & Frontend'));
+    assert.match(lintFrontend, /npm ci --ignore-scripts/);
+    assert.match(lintFrontend, /npm run lint/);
+    assert.match(lintFrontend, /npm run format:check/);
+    assert.match(lintFrontend, /continue-on-error:\s*true/);
+    assert.match(lintFrontend, /warning-only until formatted in dedicated PRs/);
+    assert.equal(lintFrontend.includes('lint is not configured yet'), false);
     assert.match(yaml, /client\/ is not configured yet|client\/ belum dikonfigurasi/i);
     assert.match(yaml, /client\/package\.json/);
   });
@@ -87,7 +93,7 @@ describe('CI workflow contract', () => {
     const lintFrontend = yaml.slice(yaml.indexOf('name: Lint & Frontend'));
     assert.ok(lintFrontend.length > 0, 'Lint & Frontend job must exist');
 
-    const lintStepStart = lintFrontend.indexOf('Lint if a lint script exists');
+    const lintStepStart = lintFrontend.indexOf('Install root lint dependencies');
     const frontendStepStart = lintFrontend.indexOf('Frontend install/build/test if client exists');
     assert.ok(lintStepStart >= 0);
     assert.ok(frontendStepStart > lintStepStart);
@@ -97,8 +103,12 @@ describe('CI workflow contract', () => {
 
     assert.equal(lintStep.includes("targets.push('client')"), false);
     assert.equal(lintStep.includes('cwd: \'client\''), false);
+    assert.equal(lintStep.includes('working-directory: client'), false);
     assert.equal((frontendStep.match(/\['ci'\]|npm ci/g) || []).length, 1);
-    assert.match(lintFrontend, /lint is not configured yet/);
     assert.match(lintFrontend, /client\/ is not configured yet/);
+    assert.match(lintStep, /run: npm run lint/);
+    const lintOnly = lintStep.slice(lintStep.indexOf('name: Lint\n'), lintStep.indexOf('name: Format check'));
+    assert.equal(lintOnly.includes('continue-on-error'), false);
+    assert.match(lintStep.slice(lintStep.indexOf('name: Format check')), /continue-on-error:\s*true/);
   });
 });

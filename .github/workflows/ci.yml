@@ -155,40 +155,20 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+          cache: npm
+          cache-dependency-path: package-lock.json
 
-      - name: Lint if a lint script exists
+      - name: Install root lint dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        continue-on-error: true
         run: |
-          node <<'NODE'
-          const fs = require('fs');
-          const { spawnSync } = require('child_process');
-
-          function lintScript(pkgPath) {
-            if (!fs.existsSync(pkgPath)) return false;
-            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-            return Boolean(pkg.scripts && pkg.scripts.lint);
-          }
-
-          const serverHasLint = lintScript('server/package.json');
-          const clientHasLint = lintScript('client/package.json');
-
-          if (!serverHasLint && !clientHasLint) {
-            console.log('lint is not configured yet (no lint script in server/package.json or client/package.json). Skipping lint without claiming a pass.');
-            process.exit(0);
-          }
-
-          if (serverHasLint) {
-            const install = spawnSync('npm', ['ci'], { cwd: 'server', stdio: 'inherit' });
-            if (install.status !== 0) process.exit(install.status || 1);
-            const lint = spawnSync('npm', ['run', 'lint'], { cwd: 'server', stdio: 'inherit' });
-            if (lint.status !== 0) process.exit(lint.status || 1);
-          } else {
-            console.log('server lint is not configured yet.');
-          }
-
-          if (clientHasLint) {
-            console.log('client lint will run in the frontend step after a single client npm ci.');
-          }
-          NODE
+          echo "Legacy formatting is currently warning-only until formatted in dedicated PRs."
+          npm run format:check
 
       - name: Frontend install/build/test if client exists
         run: |
