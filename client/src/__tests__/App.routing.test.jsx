@@ -85,8 +85,8 @@ describe('App routing', () => {
     expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 
-  it('mount baru merender /overview jika sessionStorage masih berisi token', () => {
-    sessionStorage.setItem('monsaham_access_token', 'stored-token');
+  it('mount baru merender /overview jika localStorage masih berisi token', () => {
+    localStorage.setItem('monsaham_access_token', 'stored-token');
     renderAt('/overview');
     expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Masuk ke dashboard' })).not.toBeInTheDocument();

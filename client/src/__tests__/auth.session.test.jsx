@@ -58,8 +58,8 @@ describe('sesi auth, 401, dan login OTP', () => {
     setAccessToken(null);
   });
 
-  it('menyimpan hanya JWT ke sessionStorage setelah verifyOtp sukses', async () => {
-    const localSetItem = vi.spyOn(window.localStorage, 'setItem');
+  it('menyimpan hanya JWT ke localStorage setelah verifyOtp sukses', async () => {
+    const sessionSetItem = vi.spyOn(window.sessionStorage, 'setItem');
     renderApp('/login');
 
     fireEvent.change(screen.getByLabelText('Telegram ID'), { target: { value: '123456789' } });
@@ -69,11 +69,11 @@ describe('sesi auth, 401, dan login OTP', () => {
 
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
     expect(getAccessToken()).toBe('mock-access-token');
-    expect(sessionStorage.getItem('monsaham_access_token')).toBe('mock-access-token');
-    expect(sessionStorage.getItem('tier')).toBeNull();
-    expect(sessionStorage.getItem('user')).toBeNull();
-    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
-    expect(localSetItem).not.toHaveBeenCalled();
+    expect(localStorage.getItem('monsaham_access_token')).toBe('mock-access-token');
+    expect(localStorage.getItem('tier')).toBeNull();
+    expect(localStorage.getItem('user')).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(sessionSetItem).not.toHaveBeenCalled();
   });
 
   it('401 pada request terautentikasi menghapus token dan mengalihkan ke /login', async () => {
@@ -91,7 +91,7 @@ describe('sesi auth, 401, dan login OTP', () => {
     });
 
     expect(getAccessToken()).toBeNull();
-    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
     expect(await screen.findByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
   });
 
@@ -110,7 +110,7 @@ describe('sesi auth, 401, dan login OTP', () => {
     });
 
     expect(getAccessToken()).toBeNull();
-    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
     expect(await screen.findByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
   });
 

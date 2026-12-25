@@ -55,8 +55,8 @@ describe('AuthContext', () => {
     expect(getAccessToken()).toBeNull();
   });
 
-  it('login menyimpan hanya JWT di sessionStorage, bukan localStorage atau tier', () => {
-    const localSetItem = vi.spyOn(window.localStorage, 'setItem');
+  it('login menyimpan hanya JWT di localStorage, bukan sessionStorage atau tier', () => {
+    const sessionSetItem = vi.spyOn(window.sessionStorage, 'setItem');
     renderAuthProbe();
 
     fireEvent.click(screen.getByRole('button', { name: 'Login' }));
@@ -65,14 +65,14 @@ describe('AuthContext', () => {
     expect(screen.getByText('session-token')).toBeInTheDocument();
     expect(screen.getByText('Pengguna Mock')).toBeInTheDocument();
     expect(getAccessToken()).toBe('session-token');
-    expect(sessionStorage.getItem('monsaham_access_token')).toBe('session-token');
-    expect(sessionStorage.getItem('tier')).toBeNull();
-    expect(sessionStorage.getItem('user')).toBeNull();
-    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
-    expect(localSetItem).not.toHaveBeenCalled();
+    expect(localStorage.getItem('monsaham_access_token')).toBe('session-token');
+    expect(localStorage.getItem('tier')).toBeNull();
+    expect(localStorage.getItem('user')).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(sessionSetItem).not.toHaveBeenCalled();
   });
 
-  it('logout menghapus token dari memori dan sessionStorage', () => {
+  it('logout menghapus token dari memori dan localStorage', () => {
     renderAuthProbe();
 
     fireEvent.click(screen.getByRole('button', { name: 'Login' }));
@@ -81,11 +81,11 @@ describe('AuthContext', () => {
     expect(screen.getByText('anonymous')).toBeInTheDocument();
     expect(screen.getByText('no-token')).toBeInTheDocument();
     expect(getAccessToken()).toBeNull();
-    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
   });
 
-  it('mount baru AuthProvider memakai token sessionStorage tanpa login ulang', () => {
-    sessionStorage.setItem('monsaham_access_token', 'stored-token');
+  it('mount baru AuthProvider memakai token localStorage tanpa login ulang', () => {
+    localStorage.setItem('monsaham_access_token', 'stored-token');
 
     renderAuthProbe();
 

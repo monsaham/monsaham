@@ -372,7 +372,7 @@ describe('api.js auth interceptor, getMe, 401, dan 403', () => {
       response: { status: 401, data: { message: 'Token tidak valid' } },
     });
     expect(getAccessToken()).toBeNull();
-    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
     expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
   });
 
@@ -387,7 +387,7 @@ describe('api.js auth interceptor, getMe, 401, dan 403', () => {
       response: { status: 401, data: { message: 'Token tidak valid' } },
     });
     expect(getAccessToken()).toBeNull();
-    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
     expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
   });
 
@@ -425,33 +425,33 @@ describe('api.js auth interceptor, getMe, 401, dan 403', () => {
     expect(getAccessToken()).toBe('session-token');
   });
 
-  it('setAccessToken menulis JWT hanya ke sessionStorage', () => {
-    const localSetItem = vi.spyOn(window.localStorage, 'setItem');
+  it('setAccessToken menulis JWT hanya ke localStorage', () => {
+    const sessionSetItem = vi.spyOn(window.sessionStorage, 'setItem');
 
     setAccessToken('session-token');
 
     expect(getAccessToken()).toBe('session-token');
-    expect(sessionStorage.getItem('monsaham_access_token')).toBe('session-token');
-    expect(sessionStorage.getItem('tier')).toBeNull();
-    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
-    expect(localSetItem).not.toHaveBeenCalled();
+    expect(localStorage.getItem('monsaham_access_token')).toBe('session-token');
+    expect(localStorage.getItem('tier')).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(sessionSetItem).not.toHaveBeenCalled();
   });
 
-  it('getAccessToken hydrate dari sessionStorage saat memori kosong', () => {
-    sessionStorage.setItem('monsaham_access_token', 'stored-token');
+  it('getAccessToken hydrate dari localStorage saat memori kosong', () => {
+    localStorage.setItem('monsaham_access_token', 'stored-token');
 
     expect(getAccessToken()).toBe('stored-token');
   });
 
-  it('setAccessToken tetap di memori jika sessionStorage melempar error', () => {
-    vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
-      throw new Error('sessionStorage blocked');
+  it('setAccessToken tetap di memori jika localStorage melempar error', () => {
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('localStorage blocked');
     });
-    vi.spyOn(window.sessionStorage, 'getItem').mockImplementation(() => {
-      throw new Error('sessionStorage blocked');
+    vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
+      throw new Error('localStorage blocked');
     });
-    vi.spyOn(window.sessionStorage, 'removeItem').mockImplementation(() => {
-      throw new Error('sessionStorage blocked');
+    vi.spyOn(window.localStorage, 'removeItem').mockImplementation(() => {
+      throw new Error('localStorage blocked');
     });
 
     expect(() => setAccessToken('session-token')).not.toThrow();
