@@ -1,8 +1,20 @@
-function errorHandler(error, req, res, next) {
-  console.error({ name: error.name, message: error.message });
+const { sanitizeErrorMessage } = require('../helpers/sanitizeError');
 
+function errorHandler(error, req, res, next) {
+  console.error({
+    name: error && error.name,
+    message: sanitizeErrorMessage(error && error.message),
+  });
+
+  if (error && error.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Invalid update' });
+  }
   if (error.name === 'SequelizeValidationError') {
-    return res.status(400).json({ message: error.errors[0].message });
+    const validationMessage = error.errors && error.errors[0] && error.errors[0].message;
+    return res.status(400).json({ message: validationMessage || 'Validasi gagal' });
+  }
+  if (error.name === 'SequelizeUniqueConstraintError') {
+    return res.status(400).json({ message: 'Data sudah terdaftar' });
   }
   if (error.name === 'BadRequest') {
     return res.status(400).json({ message: error.message });

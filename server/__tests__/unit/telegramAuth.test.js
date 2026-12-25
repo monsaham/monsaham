@@ -118,6 +118,14 @@ describe('telegramAuth', () => {
       expectRejected(runMiddleware(TEST_SECRET.slice(0, 6)));
     });
 
+    it('header bukan string (mis. array) → ditolak', () => {
+      expectRejected(runMiddleware(['secret-unit-test']));
+    });
+
+    it('header dengan panjang berbeda tetap ditolak tanpa melempar RangeError', () => {
+      expectRejected(runMiddleware('x'));
+    });
+
     it('tidak menulis log secret_not_configured kalau secret ada', () => {
       runMiddleware(ATTACKER_HEADER);
 
