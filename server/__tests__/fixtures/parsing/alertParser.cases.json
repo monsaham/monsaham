@@ -77,5 +77,18 @@
   { "id": "unknown-pct-zero", "input": "bbca turun 0%", "expected": { "intent": "unknown" } },
   { "id": "unknown-command", "input": "/harga bbca", "expected": { "intent": "unknown" } },
   { "id": "unknown-two-tickers", "input": "bbca tlkm", "expected": { "intent": "unknown" } },
-  { "id": "unknown-digits-ticker", "input": "bbc1", "expected": { "intent": "unknown" } }
+  { "id": "unknown-digits-ticker", "input": "bbc1", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-empty", "input": "bbca turun %", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-letters", "input": "bbca turun 10a%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-mixed-sep", "input": "bbca turun 2,5.0%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-multi-sep", "input": "bbca turun 2,5,5%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-frac-only", "input": "bbca turun ,5%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-frac-letter", "input": "bbca turun 2,a%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-negative", "input": "bbca turun -10%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-pct-too-large", "input": "bbca naik 1001%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-drop-and-rise", "input": "bbca turun naik 10%", "expected": { "intent": "unknown" } },
+  { "id": "unknown-below-and-above", "input": "bbca <= >= 3000", "expected": { "intent": "unknown" } },
+  { "id": "unknown-avg-without-below", "input": "bbri rata2", "expected": { "intent": "unknown" } },
+  { "id": "pct-one-decimal-pad", "input": "bbca naik 2,5%", "expected": { "intent": "create_alert", "symbol": "BBCA", "type": "pct_rise", "targetPrice": null, "targetPctBps": 250 } },
+  { "id": "pct-round-half-down", "input": "bbca naik 2,554%", "expected": { "intent": "create_alert", "symbol": "BBCA", "type": "pct_rise", "targetPrice": null, "targetPctBps": 255 } }
 ]
