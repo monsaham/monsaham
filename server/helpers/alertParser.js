@@ -6,8 +6,11 @@
 const { parsePrice } = require('./price');
 
 const MAX_PARSE_LENGTH = 280;
-const TICKER_LENGTH = 4;
 const MAX_PERCENT_BPS = 100000;
+// Pola tetap, tanpa nested quantifier. Input sudah dibatasi MAX_PARSE_LENGTH.
+const TICKER_PATTERN = /^[a-z]{4}$/;
+const DIGITS_PATTERN = /^\d+$/;
+const WHITESPACE_PATTERN = /\s+/;
 
 const FILLER_WORDS = new Set([
   'kabarin', 'kabari', 'kasih', 'tau', 'tahu', 'tolong', 'dong', 'ya', 'yah',
@@ -47,28 +50,11 @@ function isAsciiLetter(char) {
 }
 
 function isTicker(token) {
-  if (token.length !== TICKER_LENGTH || RESERVED_WORDS.has(token)) {
-    return false;
-  }
-  for (let index = 0; index < token.length; index += 1) {
-    if (!isAsciiLetter(token[index])) {
-      return false;
-    }
-  }
-  return true;
+  return TICKER_PATTERN.test(token) && !RESERVED_WORDS.has(token);
 }
 
 function isAllDigits(text) {
-  if (text.length === 0) {
-    return false;
-  }
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    if (code < 48 || code > 57) {
-      return false;
-    }
-  }
-  return true;
+  return DIGITS_PATTERN.test(text);
 }
 
 function padOperator(text, operator, replacement) {
@@ -111,7 +97,7 @@ function normalize(text) {
 }
 
 function tokenize(text) {
-  return normalize(text).split(' ').filter((token) => token !== '');
+  return normalize(text).trim().split(WHITESPACE_PATTERN).filter((token) => token !== '');
 }
 
 function percentTextToBps(raw) {
