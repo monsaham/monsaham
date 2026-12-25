@@ -55,6 +55,22 @@ describe('Subscriptions constraints', () => {
     })).rejects.toThrow();
   });
 
+  it('menolak price negatif dan menerima price 0', async () => {
+    const user = await createUser(900000004);
+    const freeSnapshot = await Subscription.create({
+      UserId: user.id,
+      status: 'cancelled',
+      price: 0,
+    });
+    expect(freeSnapshot.price).toBe(0);
+
+    await expect(Subscription.create({
+      UserId: user.id,
+      status: 'pending_payment',
+      price: -1,
+    })).rejects.toThrow();
+  });
+
   it('hanya satu subscription active per user', async () => {
     const user = await createUser(900000003);
     await Subscription.create({
@@ -102,6 +118,37 @@ describe('Stocks constraints', () => {
     await expect(Stock.create({
       symbol: 'ABC',
       name: 'tiga huruf',
+    })).rejects.toThrow();
+  });
+
+  it('mengizinkan symbol indeks non-4-huruf hanya jika isIndex true', async () => {
+    const idx30 = await Stock.create({
+      symbol: 'IDX30',
+      name: 'Indeks IDX30',
+      isIndex: true,
+      isActive: true,
+    });
+    expect(idx30.symbol).toBe('IDX30');
+    expect(idx30.isIndex).toBe(true);
+
+    const jkse = await Stock.create({
+      symbol: '^JKSE',
+      name: 'Jakarta Composite',
+      isIndex: true,
+      isActive: true,
+    });
+    expect(jkse.symbol).toBe('^JKSE');
+
+    await expect(Stock.create({
+      symbol: 'IDX30',
+      name: 'bukan indeks',
+      isIndex: false,
+    })).rejects.toThrow();
+
+    await expect(Stock.create({
+      symbol: '',
+      name: 'kosong',
+      isIndex: true,
     })).rejects.toThrow();
   });
 });
@@ -166,6 +213,27 @@ describe('Alerts nullable, enum, dan integer', () => {
     await expect(createAlert({ basePrice: 0 })).rejects.toThrow();
   });
 
+  it('menolak triggeredPrice <= 0 dan menerima triggeredPrice positif', async () => {
+    const triggered = await createAlert({
+      status: 'triggered',
+      triggeredAt: new Date('2026-09-23T03:20:04Z'),
+      triggeredPrice: 2990,
+    });
+    expect(triggered.triggeredPrice).toBe(2990);
+
+    await expect(createAlert({
+      status: 'triggered',
+      triggeredAt: new Date('2026-09-23T03:20:04Z'),
+      triggeredPrice: 0,
+    })).rejects.toThrow();
+
+    await expect(createAlert({
+      status: 'triggered',
+      triggeredAt: new Date('2026-09-23T03:20:04Z'),
+      triggeredPrice: -10,
+    })).rejects.toThrow();
+  });
+
   it('satu alert lama boleh punya lebih dari satu reactivation child (D4 / ERD 0..N)', async () => {
     const original = await createAlert({ status: 'triggered', triggeredAt: new Date('2026-09-23T03:20:04Z'), triggeredPrice: 2990 });
     const first = await createAlert({
@@ -217,6 +285,36 @@ describe('PriceDailies dan Analyses constraints', () => {
     })).rejects.toThrow();
   });
 
+  it('menolak OHLC atau volume negatif dan open/close di luar [low, high]', async () => {
+    const stock = await createStock({ symbol: 'ASII', name: 'Astra International' });
+    const valid = {
+      StockId: stock.id,
+      tradeDate: '2026-09-23',
+      open: 5000,
+      high: 5100,
+      low: 4900,
+      close: 5050,
+      volume: 100,
+    };
+
+    await PriceDaily.create(valid);
+
+    await expect(PriceDaily.create({
+      ...valid, tradeDate: '2026-09-22', open: -1, low: -1,
+    })).rejects.toThrow();
+    await expect(PriceDaily.create({
+      ...valid, tradeDate: '2026-09-21', high: -1, low: -2, open: -1, close: 1,
+    })).rejects.toThrow();
+    await expect(PriceDaily.create({
+      ...valid, tradeDate: '2026-09-20', low: -1, open: 0,
+    })).rejects.toThrow();
+    await expect(PriceDaily.create({ ...valid, tradeDate: '2026-09-19', volume: -1 })).rejects.toThrow();
+    await expect(PriceDaily.create({ ...valid, tradeDate: '2026-09-18', open: 4800 })).rejects.toThrow();
+    await expect(PriceDaily.create({ ...valid, tradeDate: '2026-09-17', open: 5200 })).rejects.toThrow();
+    await expect(PriceDaily.create({ ...valid, tradeDate: '2026-09-16', close: 4800 })).rejects.toThrow();
+    await expect(PriceDaily.create({ ...valid, tradeDate: '2026-09-15', close: 5200 })).rejects.toThrow();
+  });
+
   it('Analyses unik per saham per scope per hari; insight boleh null', async () => {
     const stock = await createStock({ symbol: 'BBRI', name: 'Bank Rakyat Indonesia' });
     const first = await Analysis.create({
@@ -249,6 +347,19 @@ describe('PriceDailies dan Analyses constraints', () => {
       inputHash: 'ghi789',
       metrics: {},
       tokensUsed: 0,
+    })).rejects.toThrow();
+  });
+
+  it('menolak tokensUsed negatif', async () => {
+    const stock = await createStock({ symbol: 'UNVR', name: 'Unilever Indonesia' });
+    await expect(Analysis.create({
+      StockId: stock.id,
+      scope: 'alert_context',
+      tradeDate: '2026-09-23',
+      inputHash: 'neg-tokens',
+      metrics: { avg30Close: 3210 },
+      insight: null,
+      tokensUsed: -1,
     })).rejects.toThrow();
   });
 });

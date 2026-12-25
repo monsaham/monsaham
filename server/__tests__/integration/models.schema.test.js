@@ -206,6 +206,12 @@ describe('CHECK constraint enum dan aturan alert sesuai ERD.md §3', () => {
     expect(analyses).toMatch(/alert_context/);
     expect(dailies).toMatch(/close.*>.*0/);
     expect(dailies).toMatch(/low.*<=.*high/);
+    expect(dailies).toMatch(/open.*>=.*0/);
+    expect(dailies).toMatch(/volume.*>=.*0/);
+    expect(dailies).toMatch(/open.*BETWEEN.*low.*high|open.*>=.*low/);
+    expect(subscriptions).toMatch(/price.*>=.*0/);
+    expect(analyses).toMatch(/tokensUsed.*>=.*0/);
+    expect(alerts).toMatch(/triggeredPrice.*IS NULL.*triggeredPrice.*>.*0|triggeredPrice.*>.*0/);
   });
 });
 
