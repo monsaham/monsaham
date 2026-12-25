@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches:
+      - main
+      - 'claude/**'
+      - 'codex/**'
+      - 'cline/**'
+      - 'anti/**'
+      - 'docs/**'
+
+permissions:
+  contents: read
+
+jobs:
+  ownership-check:
+    name: Ownership Check
+    runs-on: ubuntu-latest
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      REF_NAME: ${{ github.ref_name }}
+      HEAD_REF: ${{ github.head_ref }}
+      BASE_REF: ${{ github.base_ref }}
+      PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      PUSH_SHA: ${{ github.sha }}
+      PUSH_BEFORE: ${{ github.event.before }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch base refs
+        run: |
+          git fetch origin main --prune
+          if [ -n "${PR_BASE_SHA}" ]; then
+            git fetch origin "${PR_BASE_SHA}" "${PR_HEAD_SHA}"
+          fi
+
+      - name: Run ownership checker tests
+        run: node --test .github/scripts/*.test.js
+
+      - name: Check file ownership for this branch
+        run: node .github/scripts/check-ownership.js
+
+  server-test:
+    name: Server Test & Coverage
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: monsaham
+          POSTGRES_PASSWORD: monsaham_ci
+          POSTGRES_DB: monsaham_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U monsaham -d monsaham_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://monsaham:monsaham_ci@localhost:5432/monsaham_dev
+      DATABASE_URL_TEST: postgres://monsaham:monsaham_ci@localhost:5432/monsaham_test
+      JWT_SECRET: ci-dummy-jwt-secret-not-for-production
+      TELEGRAM_BOT_TOKEN: ci-dummy-telegram-token
+      TELEGRAM_WEBHOOK_SECRET: ci-dummy-webhook-secret
+      MARKET_API_KEY: ci-dummy-market-key
+      AI_PROVIDER_API_KEY: ci-dummy-ai-key
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+
+      - name: Apply, rollback, and re-apply migrations
+        working-directory: server
+        run: |
+          if [ -d migrations ] && ls migrations/*.js >/dev/null 2>&1; then
+            npm run db:migrate:test
+            npx sequelize db:migrate:undo:all
+            npm run db:migrate:test
+          else
+            echo "No server migrations found; skipping migrate/rollback."
+          fi
+
+      # jest.config.js sets collectCoverage: true, so partial suites would fail
+      # the global coverage gate even when their tests pass. Coverage is enforced
+      # by the dedicated test:coverage step below. Owner-only jest.config.js is
+      # not changed here.
+      - name: Unit tests
+        working-directory: server
+        run: npm run test:unit -- --coverage=false
+
+      - name: Integration tests
+        working-directory: server
+        run: npm run test:integration -- --coverage=false
+
+      - name: End-to-end tests
+        working-directory: server
+        run: npm run test:e2e -- --coverage=false
+
+      - name: Coverage gate
+        working-directory: server
+        run: npm run test:coverage
+
+      - name: Print coverage summary
+        working-directory: server
+        run: |
+          if [ -f coverage/coverage-summary.json ]; then
+            node -e "const s=require('./coverage/coverage-summary.json').total; console.log('Coverage summary'); console.log('Statements:', s.statements.pct); console.log('Branches:', s.branches.pct); console.log('Functions:', s.functions.pct); console.log('Lines:', s.lines.pct);"
+          else
+            echo "coverage-summary.json was not produced"
+            exit 1
+          fi
+
+  lint-frontend:
+    name: Lint & Frontend
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Lint if a lint script exists
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const { spawnSync } = require('child_process');
+
+          function lintScript(pkgPath) {
+            if (!fs.existsSync(pkgPath)) return false;
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            return Boolean(pkg.scripts && pkg.scripts.lint);
+          }
+
+          const targets = [];
+          if (lintScript('server/package.json')) targets.push('server');
+          if (lintScript('client/package.json')) targets.push('client');
+
+          if (targets.length === 0) {
+            console.log('lint is not configured yet (no lint script in server/package.json or client/package.json). Skipping lint without claiming a pass.');
+            process.exit(0);
+          }
+
+          for (const dir of targets) {
+            const install = spawnSync('npm', ['ci'], { cwd: dir, stdio: 'inherit' });
+            if (install.status !== 0) process.exit(install.status || 1);
+            const lint = spawnSync('npm', ['run', 'lint'], { cwd: dir, stdio: 'inherit' });
+            if (lint.status !== 0) process.exit(lint.status || 1);
+          }
+          NODE
+
+      - name: Frontend install/build/test if client exists
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const { spawnSync } = require('child_process');
+
+          if (!fs.existsSync('client/package.json')) {
+            console.log('client/ is not configured yet (client/package.json is missing). Skipping frontend install/build/test without claiming a pass.');
+            process.exit(0);
+          }
+
+          function run(args) {
+            const result = spawnSync('npm', args, { cwd: 'client', stdio: 'inherit' });
+            if (result.status !== 0) process.exit(result.status || 1);
+          }
+
+          run(['ci']);
+          const pkg = JSON.parse(fs.readFileSync('client/package.json', 'utf8'));
+          if (pkg.scripts && pkg.scripts.build) run(['run', 'build']);
+          else console.log('client/package.json has no build script yet.');
+          if (pkg.scripts && pkg.scripts.test) run(['test']);
+          else console.log('client/package.json has no test script yet.');
+          NODE
