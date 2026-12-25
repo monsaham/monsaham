@@ -1,11 +1,17 @@
 const fs = require('fs');
 const path = require('path');
 const { Sequelize, DataTypes } = require('sequelize');
-const config = require('../config/config.js')[process.env.NODE_ENV || 'development'];
+const envName = process.env.NODE_ENV || 'development';
+const config = require('../config/config.js')[envName];
 
-const sequelize = config.url
-  ? new Sequelize(config.url, config)
-  : new Sequelize(config.database, config.username, config.password, config);
+if (!config) {
+  throw new Error(`Konfigurasi database tidak ditemukan untuk NODE_ENV=${envName}`);
+}
+if (!config.url) {
+  throw new Error('DATABASE_URL atau DATABASE_URL_TEST belum dikonfigurasi');
+}
+
+const sequelize = new Sequelize(config.url, config);
 
 const db = { sequelize, Sequelize };
 
