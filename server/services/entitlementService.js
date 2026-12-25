@@ -19,11 +19,12 @@ class EntitlementService {
   }
 
   static can(tier, capability) {
-    const capabilities = CAPABILITIES[tier];
-    if (!capabilities) {
+    // Object.hasOwn: kunci prototype seperti 'toString' tidak boleh lolos
+    // sebagai capability list. Tersedia di Node 16.9+; repo memakai Node 20.
+    if (typeof tier !== 'string' || !Object.hasOwn(CAPABILITIES, tier)) {
       return false;
     }
-    return capabilities.includes(capability);
+    return CAPABILITIES[tier].includes(capability);
   }
 
   static maxActiveAlerts(tier) {

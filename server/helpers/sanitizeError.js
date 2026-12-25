@@ -1,7 +1,7 @@
 // helpers/sanitizeError.js
 //
-// Pesan error dari fetch/provider bisa memuat URL Bot API beserta token.
-// Helper ini hanya untuk log dan tidak pernah dipakai sebagai response ke user.
+// Pesan error dari fetch/provider/Sequelize bisa memuat URL Bot API, token,
+// atau DSN Postgres berisi password. Helper ini hanya untuk log.
 
 function sanitizeErrorMessage(message) {
   if (typeof message !== 'string' || message === '') {
@@ -10,6 +10,7 @@ function sanitizeErrorMessage(message) {
 
   return message
     .replace(/https?:\/\/[^\s]+/gi, '[redacted-url]')
+    .replace(/postgres(?:ql)?:\/\/[^\s]+/gi, '[redacted-dsn]')
     .replace(/bot\d+:[A-Za-z0-9_-]+/g, 'bot[redacted]');
 }
 
