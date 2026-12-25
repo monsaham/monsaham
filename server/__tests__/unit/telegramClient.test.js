@@ -63,4 +63,68 @@ describe('telegram/client sendMessage', () => {
       message: 'Gagal kirim pesan ke Telegram',
     });
   });
+
+  it('token kosong atau tidak di-set → TelegramError tanpa memanggil fetch', async () => {
+    restoreEnv('TELEGRAM_BOT_TOKEN', undefined);
+
+    await expect(telegramClient.sendMessage(123456789, 'Halo')).rejects.toEqual({
+      name: 'TelegramError',
+      message: 'Telegram bot token is not configured',
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    process.env.TELEGRAM_BOT_TOKEN = '   ';
+    await expect(telegramClient.sendMessage(123456789, 'Halo')).rejects.toEqual({
+      name: 'TelegramError',
+      message: 'Telegram bot token is not configured',
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('mengirim AbortSignal supaya panggilan Telegram punya timeout', async () => {
+    fetchSpy.mockResolvedValue({ ok: true, json: async () => ({ ok: true }) });
+
+    await telegramClient.sendMessage(123456789, 'Halo');
+
+    const request = fetchSpy.mock.calls[0][1];
+    expect(request.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('timeout AbortController melempar TelegramError tanpa membocorkan token', async () => {
+    jest.useFakeTimers();
+    fetchSpy.mockImplementation((url, request) => new Promise((resolve, reject) => {
+      request.signal.addEventListener('abort', () => {
+        const abortError = new Error(`aborted ${url}`);
+        abortError.name = 'AbortError';
+        reject(abortError);
+      });
+    }));
+
+    const pending = telegramClient.sendMessage(123456789, 'Halo');
+    jest.advanceTimersByTime(10000);
+
+    await expect(pending).rejects.toEqual({
+      name: 'TelegramError',
+      message: 'Gagal kirim pesan ke Telegram',
+    });
+    jest.useRealTimers();
+  });
+
+  it('fetch gagal dengan URL berisi token → error yang dilempar tidak memuat token atau URL', async () => {
+    const token = 'token-test';
+    fetchSpy.mockRejectedValue(new Error(`request to https://api.telegram.org/bot${token}/sendMessage failed`));
+
+    await expect(telegramClient.sendMessage(123456789, 'Halo')).rejects.toEqual({
+      name: 'TelegramError',
+      message: 'Gagal kirim pesan ke Telegram',
+    });
+
+    try {
+      await telegramClient.sendMessage(123456789, 'Halo');
+    } catch (error) {
+      const serialized = JSON.stringify(error);
+      expect(serialized).not.toContain(token);
+      expect(serialized).not.toContain('api.telegram.org');
+    }
+  });
 });

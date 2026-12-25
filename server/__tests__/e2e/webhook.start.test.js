@@ -6,6 +6,7 @@ const dateHelper = require('../../helpers/dateHelper');
 const { TRIAL_DAYS, DISCLAIMER_LINE } = require('../../config/constants');
 const { User } = require('../../models');
 const telegramClient = require('../mocks/telegramClient');
+const { resetProcessedUpdateIds } = require('../../telegram/router');
 const startPayload = require('../fixtures/telegram/start.json');
 
 // Secret dipasang test sendiri, bukan diambil dari .env, supaya hasilnya sama
@@ -16,6 +17,7 @@ const originalWebhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
 beforeEach(() => {
   process.env.TELEGRAM_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
   telegramClient.reset();
+  resetProcessedUpdateIds();
 });
 
 afterEach(() => {

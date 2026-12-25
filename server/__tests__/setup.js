@@ -5,6 +5,12 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // Lazy-require supaya jest.mock() di file test sempat mengganti telegram/client
+  // sebelum router di-cache. webhookRoute mem-mock router tanpa helper reset.
+  const router = require('../telegram/router');
+  if (typeof router.resetProcessedUpdateIds === 'function') {
+    router.resetProcessedUpdateIds();
+  }
   await sequelize.query('TRUNCATE "Users" RESTART IDENTITY CASCADE');
 });
 

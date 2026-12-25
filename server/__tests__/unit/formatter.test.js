@@ -29,6 +29,12 @@ describe('telegram/formatter welcomeMessage', () => {
     expect(welcomeMessage('Budi')).toContain('/bantuan');
   });
 
+  it('tidak memakai backtick karena client mengirim tanpa parse_mode', () => {
+    expect(welcomeMessage('Budi')).not.toContain('`');
+    expect(welcomeMessage('Budi')).toContain('BBCA');
+    expect(welcomeMessage('Budi')).toContain('BBCA <= 3000');
+  });
+
   it(`tidak lebih dari ${MAX_REPLY_LINES} baris (SPEC.md §7)`, () => {
     expect(welcomeMessage('Budi').split('\n').length).toBeLessThanOrEqual(MAX_REPLY_LINES);
   });
