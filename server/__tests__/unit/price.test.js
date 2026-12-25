@@ -190,6 +190,7 @@ describe('helpers/price formatRupiah dan formatBps', () => {
     expect(formatBps(1000)).toBe('10,0%');
     expect(formatBps(5)).toBe('0,1%');
     expect(formatBps(-5)).toBe('−0,1%');
+    expect(formatBps(-1)).toBe('0,0%');
   });
 
   it('formatBps menolak non-integer', () => {

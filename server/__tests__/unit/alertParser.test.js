@@ -37,4 +37,24 @@ describe('helpers/alertParser parse', () => {
     expect(parse(`bbca ${'<='.repeat(80)} 3000`).intent).toBe('unknown');
     expect(Date.now() - startedAt).toBeLessThan(100);
   });
+
+  it('karakter kontrol \\u0001 tidak disuntik menjadi operator <=', () => {
+    expect(parse('bbca \u0001 3000')).toEqual({
+      intent: 'create_alert',
+      symbol: 'BBCA',
+      type: 'price_auto',
+      targetPrice: 3000,
+      targetPctBps: null,
+    });
+  });
+
+  it('karakter kontrol \\u0002 tidak disuntik menjadi operator >=', () => {
+    expect(parse('bbca \u0002 3000')).toEqual({
+      intent: 'create_alert',
+      symbol: 'BBCA',
+      type: 'price_auto',
+      targetPrice: 3000,
+      targetPctBps: null,
+    });
+  });
 });
