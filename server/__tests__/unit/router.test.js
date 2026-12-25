@@ -108,4 +108,31 @@ describe('telegram/router handleTelegramUpdate', () => {
 
     expect(telegramClient.getSentMessages()).toHaveLength(2);
   });
+
+  it('message tanpa chat atau chat.id ditandai selesai tanpa melempar', async () => {
+    const missingChat = {
+      update_id: 400201,
+      message: {
+        message_id: 2,
+        from: { id: 123456789, first_name: 'Budi' },
+        text: '/start',
+      },
+    };
+    const missingChatId = {
+      update_id: 400202,
+      message: {
+        message_id: 3,
+        from: { id: 123456789, first_name: 'Budi' },
+        chat: { type: 'private' },
+        text: '/start',
+      },
+    };
+
+    await expect(handleTelegramUpdate(missingChat)).resolves.toBeUndefined();
+    await expect(handleTelegramUpdate(missingChatId)).resolves.toBeUndefined();
+    await expect(handleTelegramUpdate(missingChat)).resolves.toBeUndefined();
+
+    expect(OnboardingService.findByTelegramId).not.toHaveBeenCalled();
+    expect(telegramClient.getSentMessages()).toHaveLength(0);
+  });
 });
