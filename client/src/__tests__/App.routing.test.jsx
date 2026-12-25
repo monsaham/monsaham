@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import App from '../App.jsx';
+import { resetMockAuthState, setAccessToken } from '../services/api.js';
 
 function renderAt(path) {
   return render(
@@ -12,34 +13,73 @@ function renderAt(path) {
 }
 
 describe('App routing', () => {
+  beforeEach(() => {
+    resetMockAuthState();
+    setAccessToken(null);
+  });
+
   it('menampilkan halaman Login di /login', () => {
     renderAt('/login');
     expect(screen.getByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
   });
 
-  it('mengalihkan / ke /login', () => {
+  it('mengalihkan / ke /login saat tidak ada sesi', () => {
     renderAt('/');
     expect(screen.getByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
   });
 
-  it('menampilkan placeholder Overview di /overview', () => {
+  it('mengalihkan /overview ke /login saat tidak ada token', () => {
+    renderAt('/overview');
+    expect(screen.getByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Overview' })).not.toBeInTheDocument();
+  });
+
+  it('mengalihkan /alerts ke /login saat tidak ada token', () => {
+    renderAt('/alerts');
+    expect(screen.getByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Alerts' })).not.toBeInTheDocument();
+  });
+
+  it('mengalihkan /stocks/:symbol ke /login saat tidak ada token', () => {
+    renderAt('/stocks/BBCA');
+    expect(screen.getByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Stock Detail' })).not.toBeInTheDocument();
+  });
+
+  it('mengalihkan /upgrade ke /login saat tidak ada token', () => {
+    renderAt('/upgrade');
+    expect(screen.getByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Upgrade' })).not.toBeInTheDocument();
+  });
+
+  it('menampilkan Overview di /overview saat token valid', () => {
+    setAccessToken('mock-access-token');
     renderAt('/overview');
     expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 
-  it('menampilkan placeholder Alerts di /alerts', () => {
+  it('menampilkan Alerts di /alerts saat token valid', () => {
+    setAccessToken('mock-access-token');
     renderAt('/alerts');
     expect(screen.getByRole('heading', { name: 'Alerts' })).toBeInTheDocument();
   });
 
-  it('menampilkan placeholder StockDetail di /stocks/:symbol', () => {
+  it('menampilkan StockDetail di /stocks/:symbol saat token valid', () => {
+    setAccessToken('mock-access-token');
     renderAt('/stocks/BBCA');
     expect(screen.getByRole('heading', { name: 'Stock Detail' })).toBeInTheDocument();
     expect(screen.getByText('BBCA')).toBeInTheDocument();
   });
 
-  it('menampilkan placeholder Upgrade di /upgrade', () => {
+  it('menampilkan Upgrade di /upgrade saat token valid', () => {
+    setAccessToken('mock-access-token');
     renderAt('/upgrade');
     expect(screen.getByRole('heading', { name: 'Upgrade' })).toBeInTheDocument();
+  });
+
+  it('mengalihkan / ke /overview saat token valid', () => {
+    setAccessToken('mock-access-token');
+    renderAt('/');
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
   });
 });

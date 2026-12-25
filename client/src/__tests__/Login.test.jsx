@@ -1,12 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '../context/AuthContext.jsx';
 import Login from '../pages/Login.jsx';
-import { requestOtp, verifyOtp } from '../services/api.js';
+import { getAccessToken, requestOtp, setAccessToken, verifyOtp } from '../services/api.js';
 
 vi.mock('../services/api.js', () => ({
   requestOtp: vi.fn(),
   verifyOtp: vi.fn(),
+  getAccessToken: vi.fn(() => null),
+  setAccessToken: vi.fn(),
+  setUnauthorizedHandler: vi.fn(),
 }));
 
 const BANNED_PHRASES = [
@@ -21,10 +25,12 @@ const BANNED_PHRASES = [
 function renderLogin() {
   return render(
     <MemoryRouter initialEntries={['/login']}>
-      <Routes>
-        <Route path="/login" element={<Login />} />
-        <Route path="/overview" element={<p>Overview placeholder</p>} />
-      </Routes>
+      <AuthProvider>
+        <Routes>
+          <Route path="/login" element={<Login />} />
+          <Route path="/overview" element={<p>Overview placeholder</p>} />
+        </Routes>
+      </AuthProvider>
     </MemoryRouter>,
   );
 }
@@ -39,6 +45,9 @@ describe('Login OTP', () => {
   beforeEach(() => {
     requestOtp.mockReset();
     verifyOtp.mockReset();
+    getAccessToken.mockReset();
+    getAccessToken.mockReturnValue(null);
+    setAccessToken.mockReset();
   });
 
   it('menampilkan form Telegram ID pada langkah awal', () => {
@@ -96,6 +105,7 @@ describe('Login OTP', () => {
     await waitFor(() => {
       expect(verifyOtp).toHaveBeenCalledWith('123456789', '123456');
     });
+    expect(setAccessToken).toHaveBeenCalledWith('mock-access-token');
     expect(await screen.findByText('Overview placeholder')).toBeInTheDocument();
   });
 
