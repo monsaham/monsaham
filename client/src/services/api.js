@@ -12,10 +12,17 @@ function isMockEnabled() {
   if (import.meta.env.MODE === 'test') {
     return true;
   }
-  if (import.meta.env.VITE_USE_MOCK === 'true') {
-    return true;
+  return import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === 'true';
+}
+
+function readApiBaseUrl() {
+  return String(import.meta.env.VITE_API_URL || '').trim();
+}
+
+function assertApiConfigured() {
+  if (!readApiBaseUrl()) {
+    throw createHttpError(503, 'Konfigurasi API belum tersedia.');
   }
-  return !import.meta.env.VITE_API_URL;
 }
 
 function createHttpError(status, message) {
@@ -79,6 +86,7 @@ async function requestOtp(telegramId) {
   if (isMockEnabled()) {
     return mockRequestOtp(telegramId);
   }
+  assertApiConfigured();
   const response = await api.post('/api/auth/request-otp', { telegramId });
   return response.data;
 }
@@ -87,6 +95,7 @@ async function verifyOtp(telegramId, code) {
   if (isMockEnabled()) {
     return mockVerifyOtp(telegramId, code);
   }
+  assertApiConfigured();
   const response = await api.post('/api/auth/verify-otp', { telegramId, code });
   return response.data;
 }

@@ -81,6 +81,8 @@ function Login() {
             id="otpCode"
             name="otpCode"
             inputMode="numeric"
+            maxLength={6}
+            autoComplete="one-time-code"
             value={otpCode}
             onChange={(event) => setOtpCode(event.target.value.trim())}
             disabled={isLoading}
