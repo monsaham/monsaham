@@ -80,6 +80,18 @@ describe('entitlementService', () => {
       expect(EntitlementService.can('trial', 'alert.unknown')).toBe(false);
       expect(EntitlementService.can('member', 'alert.unknown')).toBe(false);
     });
+
+    it.each(['expired', 'Member', 'typo', '', 'unknown'])(
+      'tier tidak dikenal %j mengembalikan false tanpa melempar',
+      (tier) => {
+        expect(EntitlementService.can(tier, 'quote.read')).toBe(false);
+        expect(EntitlementService.can(tier, 'alert.context')).toBe(false);
+      },
+    );
+
+    it.each([null, undefined])('tier %j mengembalikan false tanpa melempar', (tier) => {
+      expect(EntitlementService.can(tier, 'quote.read')).toBe(false);
+    });
   });
 
   describe('maxActiveAlerts', () => {
@@ -90,6 +102,17 @@ describe('entitlementService', () => {
     it('mengembalikan MEMBER_ALERT_LIMIT untuk tier trial dan member', () => {
       expect(EntitlementService.maxActiveAlerts('trial')).toBe(MEMBER_ALERT_LIMIT);
       expect(EntitlementService.maxActiveAlerts('member')).toBe(MEMBER_ALERT_LIMIT);
+    });
+
+    it.each(['expired', 'Member', 'typo', '', 'unknown'])(
+      'tier tidak dikenal %j gagal-tertutup dengan kuota 0',
+      (tier) => {
+        expect(EntitlementService.maxActiveAlerts(tier)).toBe(0);
+      },
+    );
+
+    it.each([null, undefined])('tier %j gagal-tertutup dengan kuota 0', (tier) => {
+      expect(EntitlementService.maxActiveAlerts(tier)).toBe(0);
     });
   });
 });

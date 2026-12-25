@@ -102,6 +102,32 @@ describe('routes/webhook POST /telegram', () => {
       expect(response.status).toBe(401);
       expect(handleTelegramUpdate).not.toHaveBeenCalled();
     });
+
+    it('body JSON null → 400 tanpa memanggil handler', async () => {
+      handleTelegramUpdate.mockResolvedValue();
+
+      const response = await request(app)
+        .post('/webhook/telegram')
+        .set('X-Telegram-Bot-Api-Secret-Token', TEST_WEBHOOK_SECRET)
+        .set('Content-Type', 'application/json')
+        .send('null');
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ message: 'Invalid update' });
+      expect(handleTelegramUpdate).not.toHaveBeenCalled();
+    });
+
+    it('body JSON array → 400 tanpa memanggil handler', async () => {
+      handleTelegramUpdate.mockResolvedValue();
+
+      const response = await request(app)
+        .post('/webhook/telegram')
+        .set('X-Telegram-Bot-Api-Secret-Token', TEST_WEBHOOK_SECRET)
+        .send([{ update_id: 1 }]);
+
+      expect(response.status).toBe(400);
+      expect(handleTelegramUpdate).not.toHaveBeenCalled();
+    });
   });
 
   describe('mode produksi (SPEC.md §5 no. 11: balas 200 dulu, proses berat setelahnya)', () => {
@@ -144,6 +170,24 @@ describe('routes/webhook POST /telegram', () => {
         // AGENTS.md §7: isi pesan user tidak boleh masuk log
         const loggedOutput = JSON.stringify(consoleErrorSpy.mock.calls);
         expect(loggedOutput).not.toContain('BBCA 3000');
+      });
+    });
+
+    it('handler gagal dengan URL berisi token → log tidak memuat token', async () => {
+      await withNodeEnv('production', async () => {
+        const token = '123456789:AA-secret-bot-token';
+        handleTelegramUpdate.mockRejectedValue({
+          name: 'FetchError',
+          message: `request to https://api.telegram.org/bot${token}/sendMessage failed`,
+        });
+
+        const response = await sendUpdate(textUpdate);
+        await flushImmediate();
+
+        expect(response.status).toBe(200);
+        const loggedOutput = JSON.stringify(consoleErrorSpy.mock.calls);
+        expect(loggedOutput).not.toContain(token);
+        expect(loggedOutput).not.toContain('api.telegram.org');
       });
     });
 
