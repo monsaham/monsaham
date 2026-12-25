@@ -2,6 +2,12 @@ import axios from 'axios';
 
 const MOCK_OTP_CODE = '123456';
 const OTP_MAX_ATTEMPTS = 3;
+const ACCESS_TOKEN_KEY = 'monsaham_access_token';
+const PUBLIC_AUTH_PATHS = new Set([
+  '/api/auth/request-otp',
+  '/api/auth/verify-otp',
+  '/api/auth/login',
+]);
 const mockFailedAttempts = new Map();
 
 let accessToken = null;
@@ -38,11 +44,46 @@ function isPositiveDigits(value) {
   return /^[1-9][0-9]*$/.test(String(value));
 }
 
+function readStoredAccessToken() {
+  try {
+    if (typeof sessionStorage === 'undefined') {
+      return null;
+    }
+    return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  } catch (error) {
+    return null;
+  }
+}
+
+function writeStoredAccessToken(token) {
+  try {
+    if (typeof sessionStorage === 'undefined') {
+      return;
+    }
+    if (token) {
+      sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+      return;
+    }
+    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+  } catch (error) {
+    // Fallback: keep the in-memory token if sessionStorage is blocked.
+  }
+}
+
 function setAccessToken(token) {
   accessToken = token || null;
+  writeStoredAccessToken(accessToken);
 }
 
 function getAccessToken() {
+  if (accessToken) {
+    return accessToken;
+  }
+
+  const storedToken = readStoredAccessToken();
+  if (storedToken) {
+    accessToken = storedToken;
+  }
   return accessToken;
 }
 
@@ -50,11 +91,16 @@ function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
+function readRequestPathname(url) {
+  try {
+    return new URL(String(url || ''), 'http://localhost').pathname;
+  } catch (error) {
+    return '';
+  }
+}
+
 function isPublicAuthUrl(url) {
-  const path = String(url || '');
-  return path.includes('/api/auth/request-otp')
-    || path.includes('/api/auth/verify-otp')
-    || path.includes('/api/auth/login');
+  return PUBLIC_AUTH_PATHS.has(readRequestPathname(url));
 }
 
 function resetMockAuthState() {
