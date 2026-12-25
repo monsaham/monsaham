@@ -160,4 +160,16 @@ describe('Login OTP', () => {
       expect(pageText).not.toContain(phrase);
     });
   });
+
+  it('memberi maxLength 6 dan autocomplete one-time-code pada input OTP', async () => {
+    requestOtp.mockResolvedValue({ message: 'Kode OTP dikirim ke Telegram', data: { telegramId: '123456789' } });
+    renderLogin();
+
+    fireEvent.change(screen.getByLabelText('Telegram ID'), { target: { value: '123456789' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim kode OTP' }));
+
+    const otpInput = await screen.findByLabelText('Kode OTP');
+    expect(otpInput).toHaveAttribute('maxLength', '6');
+    expect(otpInput).toHaveAttribute('autocomplete', 'one-time-code');
+  });
 });
