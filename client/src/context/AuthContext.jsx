@@ -6,7 +6,7 @@ const AuthContext = createContext(null);
 
 function AuthProvider({ children }) {
   const navigate = useNavigate();
-  // Token JWT boleh di-hydrate dari sessionStorage. tier tidak disimpan di client;
+  // Token JWT boleh di-hydrate dari localStorage. tier tidak disimpan di client;
   // hak akses selalu dari GET /api/me.
   const [token, setToken] = useState(() => getAccessToken());
   const [user, setUser] = useState(null);

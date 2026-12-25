@@ -46,10 +46,10 @@ function isPositiveDigits(value) {
 
 function readStoredAccessToken() {
   try {
-    if (typeof sessionStorage === 'undefined') {
+    if (typeof localStorage === 'undefined') {
       return null;
     }
-    return sessionStorage.getItem(ACCESS_TOKEN_KEY);
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
   } catch (error) {
     return null;
   }
@@ -57,16 +57,16 @@ function readStoredAccessToken() {
 
 function writeStoredAccessToken(token) {
   try {
-    if (typeof sessionStorage === 'undefined') {
+    if (typeof localStorage === 'undefined') {
       return;
     }
     if (token) {
-      sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+      localStorage.setItem(ACCESS_TOKEN_KEY, token);
       return;
     }
-    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
   } catch (error) {
-    // Fallback: keep the in-memory token if sessionStorage is blocked.
+    // Fallback: keep the in-memory token if localStorage is blocked.
   }
 }
 
