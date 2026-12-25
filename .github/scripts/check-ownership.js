@@ -91,6 +91,8 @@ const ROOT_CONFIG_EXACT = new Set([
   '.eslintignore',
   '.nvmrc',
   '.node-version',
+  'package.json',
+  'package-lock.json',
 ]);
 
 function normalizePath(filePath) {
