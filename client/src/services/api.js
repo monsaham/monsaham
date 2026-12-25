@@ -1,0 +1,95 @@
+import axios from 'axios';
+
+const MOCK_OTP_CODE = '123456';
+const OTP_MAX_ATTEMPTS = 3;
+const mockFailedAttempts = new Map();
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '',
+});
+
+function isMockEnabled() {
+  if (import.meta.env.MODE === 'test') {
+    return true;
+  }
+  if (import.meta.env.VITE_USE_MOCK === 'true') {
+    return true;
+  }
+  return !import.meta.env.VITE_API_URL;
+}
+
+function createHttpError(status, message) {
+  const error = new Error(message);
+  error.response = { status, data: { message } };
+  return error;
+}
+
+function isPositiveDigits(value) {
+  return /^[1-9][0-9]*$/.test(String(value));
+}
+
+function resetMockAuthState() {
+  mockFailedAttempts.clear();
+}
+
+async function mockRequestOtp(telegramId) {
+  if (!isPositiveDigits(telegramId)) {
+    throw createHttpError(400, 'telegramId harus berupa angka positif');
+  }
+  if (String(telegramId) === '503') {
+    throw createHttpError(503, 'Layanan sedang tidak tersedia. Coba lagi sebentar.');
+  }
+  return {
+    message: 'Kode OTP dikirim ke Telegram',
+    data: { telegramId: String(telegramId) },
+  };
+}
+
+async function mockVerifyOtp(telegramId, code) {
+  if (!isPositiveDigits(telegramId) || !/^[0-9]{6}$/.test(String(code))) {
+    throw createHttpError(400, 'telegramId atau kode OTP tidak valid');
+  }
+
+  const failedCount = mockFailedAttempts.get(String(telegramId)) || 0;
+  if (failedCount >= OTP_MAX_ATTEMPTS) {
+    throw createHttpError(429, 'Terlalu banyak percobaan OTP. Coba lagi nanti.');
+  }
+
+  if (String(code) !== MOCK_OTP_CODE) {
+    const nextFailedCount = failedCount + 1;
+    mockFailedAttempts.set(String(telegramId), nextFailedCount);
+    if (nextFailedCount >= OTP_MAX_ATTEMPTS) {
+      throw createHttpError(429, 'Terlalu banyak percobaan OTP. Coba lagi nanti.');
+    }
+    throw createHttpError(401, 'Kode OTP tidak valid');
+  }
+
+  mockFailedAttempts.delete(String(telegramId));
+  return {
+    access_token: 'mock-access-token',
+    user: {
+      id: 1,
+      telegramId: String(telegramId),
+      name: 'Pengguna Mock',
+    },
+  };
+}
+
+async function requestOtp(telegramId) {
+  if (isMockEnabled()) {
+    return mockRequestOtp(telegramId);
+  }
+  const response = await api.post('/api/auth/request-otp', { telegramId });
+  return response.data;
+}
+
+async function verifyOtp(telegramId, code) {
+  if (isMockEnabled()) {
+    return mockVerifyOtp(telegramId, code);
+  }
+  const response = await api.post('/api/auth/verify-otp', { telegramId, code });
+  return response.data;
+}
+
+export { api, requestOtp, resetMockAuthState, verifyOtp };
+export default api;
