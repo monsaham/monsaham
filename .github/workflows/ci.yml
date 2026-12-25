@@ -37,7 +37,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
 
       - name: Fetch base refs
         run: |
@@ -50,7 +50,17 @@ jobs:
         run: node --test .github/scripts/*.test.js
 
       - name: Check file ownership for this branch
-        run: node .github/scripts/check-ownership.js
+        run: |
+          TMP_SCRIPT="${RUNNER_TEMP:-/tmp}/check-ownership-from-main.js"
+          cleanup() { rm -f "$TMP_SCRIPT"; }
+          trap cleanup EXIT
+          if git cat-file -e origin/main:.github/scripts/check-ownership.js; then
+            git show origin/main:.github/scripts/check-ownership.js > "$TMP_SCRIPT"
+            node "$TMP_SCRIPT"
+          else
+            echo "Bootstrap: origin/main does not yet contain .github/scripts/check-ownership.js; running the branch copy for this first CI introduction."
+            node .github/scripts/check-ownership.js
+          fi
 
   server-test:
     name: Server Test & Coverage
@@ -85,7 +95,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
           cache: npm
           cache-dependency-path: server/package-lock.json
 
@@ -144,7 +154,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '20'
 
       - name: Lint if a lint script exists
         run: |
@@ -158,20 +168,25 @@ jobs:
             return Boolean(pkg.scripts && pkg.scripts.lint);
           }
 
-          const targets = [];
-          if (lintScript('server/package.json')) targets.push('server');
-          if (lintScript('client/package.json')) targets.push('client');
+          const serverHasLint = lintScript('server/package.json');
+          const clientHasLint = lintScript('client/package.json');
 
-          if (targets.length === 0) {
+          if (!serverHasLint && !clientHasLint) {
             console.log('lint is not configured yet (no lint script in server/package.json or client/package.json). Skipping lint without claiming a pass.');
             process.exit(0);
           }
 
-          for (const dir of targets) {
-            const install = spawnSync('npm', ['ci'], { cwd: dir, stdio: 'inherit' });
+          if (serverHasLint) {
+            const install = spawnSync('npm', ['ci'], { cwd: 'server', stdio: 'inherit' });
             if (install.status !== 0) process.exit(install.status || 1);
-            const lint = spawnSync('npm', ['run', 'lint'], { cwd: dir, stdio: 'inherit' });
+            const lint = spawnSync('npm', ['run', 'lint'], { cwd: 'server', stdio: 'inherit' });
             if (lint.status !== 0) process.exit(lint.status || 1);
+          } else {
+            console.log('server lint is not configured yet.');
+          }
+
+          if (clientHasLint) {
+            console.log('client lint will run in the frontend step after a single client npm ci.');
           }
           NODE
 
@@ -193,6 +208,8 @@ jobs:
 
           run(['ci']);
           const pkg = JSON.parse(fs.readFileSync('client/package.json', 'utf8'));
+          if (pkg.scripts && pkg.scripts.lint) run(['run', 'lint']);
+          else console.log('client/package.json has no lint script yet.');
           if (pkg.scripts && pkg.scripts.build) run(['run', 'build']);
           else console.log('client/package.json has no build script yet.');
           if (pkg.scripts && pkg.scripts.test) run(['test']);
