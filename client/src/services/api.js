@@ -2,7 +2,16 @@ import axios from 'axios';
 
 const MOCK_OTP_CODE = '123456';
 const OTP_MAX_ATTEMPTS = 3;
+const ACCESS_TOKEN_KEY = 'monsaham_access_token';
+const PUBLIC_AUTH_PATHS = new Set([
+  '/api/auth/request-otp',
+  '/api/auth/verify-otp',
+  '/api/auth/login',
+]);
 const mockFailedAttempts = new Map();
+
+let accessToken = null;
+let unauthorizedHandler = null;
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '',
@@ -35,9 +44,101 @@ function isPositiveDigits(value) {
   return /^[1-9][0-9]*$/.test(String(value));
 }
 
+function readStoredAccessToken() {
+  try {
+    if (typeof localStorage === 'undefined') {
+      return null;
+    }
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
+  } catch (error) {
+    return null;
+  }
+}
+
+function writeStoredAccessToken(token) {
+  try {
+    if (typeof localStorage === 'undefined') {
+      return;
+    }
+    if (token) {
+      localStorage.setItem(ACCESS_TOKEN_KEY, token);
+      return;
+    }
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+  } catch (error) {
+    // Fallback: keep the in-memory token if localStorage is blocked.
+  }
+}
+
+function setAccessToken(token) {
+  accessToken = token || null;
+  writeStoredAccessToken(accessToken);
+}
+
+function getAccessToken() {
+  if (accessToken) {
+    return accessToken;
+  }
+
+  const storedToken = readStoredAccessToken();
+  if (storedToken) {
+    accessToken = storedToken;
+  }
+  return accessToken;
+}
+
+function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
+function readRequestPathname(url) {
+  try {
+    return new URL(String(url || ''), 'http://localhost').pathname;
+  } catch (error) {
+    return '';
+  }
+}
+
+function isPublicAuthUrl(url) {
+  return PUBLIC_AUTH_PATHS.has(readRequestPathname(url));
+}
+
 function resetMockAuthState() {
   mockFailedAttempts.clear();
 }
+
+api.interceptors.request.use((config) => {
+  if (!isMockEnabled()) {
+    assertApiConfigured();
+    config.baseURL = readApiBaseUrl();
+  }
+
+  const token = getAccessToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  } else if (config.headers) {
+    delete config.headers.Authorization;
+  }
+
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const requestUrl = error.config?.url;
+
+    if (status === 401 && !isPublicAuthUrl(requestUrl)) {
+      setAccessToken(null);
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+    }
+
+    return Promise.reject(error);
+  },
+);
 
 async function mockRequestOtp(telegramId) {
   if (!isPositiveDigits(telegramId)) {
@@ -82,6 +183,21 @@ async function mockVerifyOtp(telegramId, code) {
   };
 }
 
+async function mockGetMe() {
+  return {
+    message: 'OK',
+    data: {
+      id: 1,
+      telegramId: '123456789',
+      name: 'Pengguna Mock',
+      tier: 'trial',
+      expiresAt: '2026-12-31T00:00:00.000Z',
+      activeAlerts: 0,
+      alertLimit: 50,
+    },
+  };
+}
+
 async function requestOtp(telegramId) {
   if (isMockEnabled()) {
     return mockRequestOtp(telegramId);
@@ -100,5 +216,23 @@ async function verifyOtp(telegramId, code) {
   return response.data;
 }
 
-export { api, requestOtp, resetMockAuthState, verifyOtp };
+async function getMe() {
+  if (isMockEnabled()) {
+    return mockGetMe();
+  }
+  assertApiConfigured();
+  const response = await api.get('/api/me');
+  return response.data;
+}
+
+export {
+  api,
+  getAccessToken,
+  getMe,
+  requestOtp,
+  resetMockAuthState,
+  setAccessToken,
+  setUnauthorizedHandler,
+  verifyOtp,
+};
 export default api;

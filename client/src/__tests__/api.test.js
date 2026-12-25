@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import api, { requestOtp, resetMockAuthState, verifyOtp } from '../services/api.js';
+import api, {
+  getAccessToken,
+  getMe,
+  requestOtp,
+  resetMockAuthState,
+  setAccessToken,
+  setUnauthorizedHandler,
+  verifyOtp,
+} from '../services/api.js';
 
 describe('api.js mock dan VITE_API_URL', () => {
   beforeEach(() => {
@@ -195,3 +203,261 @@ describe('api.js production fail-closed dan mock terbatas', () => {
     expect(postSpy).not.toHaveBeenCalled();
   });
 });
+
+describe('api.js auth interceptor, getMe, 401, dan 403', () => {
+  const originalAdapter = api.defaults.adapter;
+
+  beforeEach(() => {
+    resetMockAuthState();
+    setAccessToken(null);
+    setUnauthorizedHandler(null);
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  afterEach(() => {
+    api.defaults.adapter = originalAdapter;
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    setAccessToken(null);
+    setUnauthorizedHandler(null);
+  });
+
+  function stubProductionEnv({ apiUrl = 'http://localhost:3000' } = {}) {
+    vi.stubEnv('MODE', 'production');
+    vi.stubEnv('DEV', false);
+    vi.stubEnv('VITE_API_URL', apiUrl);
+  }
+
+  function stubAdapter(handler) {
+    api.defaults.adapter = async (config) => handler(config);
+  }
+
+  function axiosOk(config, data) {
+    return {
+      data,
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    };
+  }
+
+  function axiosFail(config, status, data) {
+    const error = new Error(data.message || 'Request failed');
+    error.config = config;
+    error.response = { status, data, config, headers: {} };
+    error.isAxiosError = true;
+    return Promise.reject(error);
+  }
+
+  it('getMe mock mengembalikan profil + tier tanpa jaringan', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const getSpy = vi.spyOn(api, 'get');
+
+    const result = await getMe();
+
+    expect(result.data).toMatchObject({
+      id: 1,
+      telegramId: '123456789',
+      name: 'Pengguna Mock',
+      tier: 'trial',
+      activeAlerts: 0,
+      alertLimit: 50,
+    });
+    expect(result.data).toHaveProperty('expiresAt');
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('getMe production tanpa VITE_API_URL gagal 503 tanpa jaringan', async () => {
+    stubProductionEnv({ apiUrl: '' });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const getSpy = vi.spyOn(api, 'get');
+
+    await expect(getMe()).rejects.toMatchObject({
+      response: { status: 503, data: { message: 'Konfigurasi API belum tersedia.' } },
+    });
+    expect(getSpy).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('getMe production dengan VITE_API_URL whitespace gagal 503', async () => {
+    stubProductionEnv({ apiUrl: '   ' });
+    const getSpy = vi.spyOn(api, 'get');
+
+    await expect(getMe()).rejects.toMatchObject({
+      response: { status: 503, data: { message: 'Konfigurasi API belum tersedia.' } },
+    });
+    expect(getSpy).not.toHaveBeenCalled();
+  });
+
+  it('interceptor menolak request saat mock mati dan VITE_API_URL kosong', async () => {
+    stubProductionEnv({ apiUrl: '' });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await expect(api.get('/api/me')).rejects.toMatchObject({
+      response: { status: 503, data: { message: 'Konfigurasi API belum tersedia.' } },
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('interceptor memasang Authorization Bearer saat token ada', async () => {
+    stubProductionEnv({ apiUrl: 'http://api.example.test' });
+    setAccessToken('session-token');
+    let capturedConfig;
+    stubAdapter(async (config) => {
+      capturedConfig = config;
+      return axiosOk(config, { message: 'OK', data: { id: 1 } });
+    });
+
+    await getMe();
+
+    expect(capturedConfig.headers.Authorization).toBe('Bearer session-token');
+    expect(capturedConfig.baseURL).toBe('http://api.example.test');
+  });
+
+  it('interceptor tidak memasang Authorization saat tidak ada token', async () => {
+    stubProductionEnv({ apiUrl: 'http://api.example.test' });
+    let capturedConfig;
+    stubAdapter(async (config) => {
+      capturedConfig = config;
+      return axiosOk(config, {
+        message: 'Kode OTP dikirim ke Telegram',
+        data: { telegramId: '123456789' },
+      });
+    });
+
+    await requestOtp('123456789');
+
+    expect(capturedConfig.headers.Authorization).toBeUndefined();
+  });
+
+  it('getMe production memanggil GET /api/me tanpa jaringan sungguhan', async () => {
+    stubProductionEnv({ apiUrl: 'http://localhost:3000' });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    stubAdapter(async (config) => axiosOk(config, {
+      message: 'OK',
+      data: {
+        id: 1,
+        telegramId: '123456789',
+        name: 'Pengguna Server',
+        tier: 'member',
+        expiresAt: '2026-12-31T00:00:00.000Z',
+        activeAlerts: 2,
+        alertLimit: 50,
+      },
+    }));
+
+    const result = await getMe();
+
+    expect(result.data.tier).toBe('member');
+    expect(result.data.alertLimit).toBe(50);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('401 pada request terautentikasi menghapus token dan memanggil handler', async () => {
+    stubProductionEnv();
+    setAccessToken('session-token');
+    const unauthorizedHandler = vi.fn();
+    setUnauthorizedHandler(unauthorizedHandler);
+    stubAdapter(async (config) => axiosFail(config, 401, { message: 'Token tidak valid' }));
+
+    await expect(getMe()).rejects.toMatchObject({
+      response: { status: 401, data: { message: 'Token tidak valid' } },
+    });
+    expect(getAccessToken()).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it('401 pada URL ber-query /api/alerts?next=/api/auth/login tetap menghapus token', async () => {
+    stubProductionEnv();
+    setAccessToken('session-token');
+    const unauthorizedHandler = vi.fn();
+    setUnauthorizedHandler(unauthorizedHandler);
+    stubAdapter(async (config) => axiosFail(config, 401, { message: 'Token tidak valid' }));
+
+    await expect(api.get('/api/alerts?next=/api/auth/login')).rejects.toMatchObject({
+      response: { status: 401, data: { message: 'Token tidak valid' } },
+    });
+    expect(getAccessToken()).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it('401 verifyOtp tidak menghapus sesi dan tidak memanggil handler unauthorized', async () => {
+    stubProductionEnv();
+    setAccessToken('session-token');
+    const unauthorizedHandler = vi.fn();
+    setUnauthorizedHandler(unauthorizedHandler);
+    stubAdapter(async (config) => axiosFail(config, 401, { message: 'Kode OTP tidak valid' }));
+
+    await expect(verifyOtp('123456789', '000000')).rejects.toMatchObject({
+      response: { status: 401, data: { message: 'Kode OTP tidak valid' } },
+    });
+    expect(getAccessToken()).toBe('session-token');
+    expect(unauthorizedHandler).not.toHaveBeenCalled();
+  });
+
+  it('403 meneruskan { message, requiredTier } tanpa mengubah error', async () => {
+    stubProductionEnv();
+    setAccessToken('session-token');
+    stubAdapter(async (config) => axiosFail(config, 403, {
+      message: 'Alert persen hanya untuk Member',
+      requiredTier: 'member',
+    }));
+
+    await expect(api.get('/api/alerts')).rejects.toMatchObject({
+      response: {
+        status: 403,
+        data: {
+          message: 'Alert persen hanya untuk Member',
+          requiredTier: 'member',
+        },
+      },
+    });
+    expect(getAccessToken()).toBe('session-token');
+  });
+
+  it('setAccessToken menulis JWT hanya ke localStorage', () => {
+    const sessionSetItem = vi.spyOn(window.sessionStorage, 'setItem');
+
+    setAccessToken('session-token');
+
+    expect(getAccessToken()).toBe('session-token');
+    expect(localStorage.getItem('monsaham_access_token')).toBe('session-token');
+    expect(localStorage.getItem('tier')).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(sessionSetItem).not.toHaveBeenCalled();
+  });
+
+  it('getAccessToken hydrate dari localStorage saat memori kosong', () => {
+    localStorage.setItem('monsaham_access_token', 'stored-token');
+
+    expect(getAccessToken()).toBe('stored-token');
+  });
+
+  it('setAccessToken tetap di memori jika localStorage melempar error', () => {
+    vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
+      throw new Error('localStorage blocked');
+    });
+    vi.spyOn(window.localStorage, 'getItem').mockImplementation(() => {
+      throw new Error('localStorage blocked');
+    });
+    vi.spyOn(window.localStorage, 'removeItem').mockImplementation(() => {
+      throw new Error('localStorage blocked');
+    });
+
+    expect(() => setAccessToken('session-token')).not.toThrow();
+    expect(getAccessToken()).toBe('session-token');
+    expect(() => setAccessToken(null)).not.toThrow();
+    expect(getAccessToken()).toBeNull();
+  });
+});
+

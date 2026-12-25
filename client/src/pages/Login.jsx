@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
 import { requestOtp, verifyOtp } from '../services/api.js';
 
 function isPositiveDigits(value) {
@@ -12,6 +13,7 @@ function readErrorMessage(error) {
 
 function Login() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [step, setStep] = useState('telegram');
   const [telegramId, setTelegramId] = useState('');
   const [otpCode, setOtpCode] = useState('');
@@ -47,7 +49,8 @@ function Login() {
     setIsLoading(true);
     setErrorMessage('');
     try {
-      await verifyOtp(telegramId, otpCode);
+      const result = await verifyOtp(telegramId, otpCode);
+      login(result.access_token, result.user);
       navigate('/overview');
     } catch (error) {
       setErrorMessage(readErrorMessage(error));
