@@ -64,7 +64,7 @@ async function handleTelegramUpdate(update) {
 
   try {
     const message = update.message;
-    if (!message || !message.from) {
+    if (!message || !message.from || !message.chat || message.chat.id == null) {
       processedUpdateIds.set(update.update_id, nowMs);
       return;
     }
