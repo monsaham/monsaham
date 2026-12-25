@@ -4,8 +4,13 @@ let stockSeq = 0;
 
 function nextSymbol() {
   stockSeq += 1;
-  const suffix = String(stockSeq).padStart(3, '0');
-  return `T${suffix}`;
+  let n = stockSeq;
+  let symbol = '';
+  for (let i = 0; i < 4; i += 1) {
+    symbol = String.fromCharCode(65 + (n % 26)) + symbol;
+    n = Math.floor(n / 26);
+  }
+  return symbol;
 }
 
 async function createStock(overrides = {}) {

@@ -11,7 +11,10 @@ beforeEach(async () => {
   if (typeof router.resetProcessedUpdateIds === 'function') {
     router.resetProcessedUpdateIds();
   }
-  await sequelize.query('TRUNCATE "Users" RESTART IDENTITY CASCADE');
+  await sequelize.query(`
+    TRUNCATE "Analyses", "PriceDailies", "Alerts", "Subscriptions", "Stocks", "Users"
+    RESTART IDENTITY CASCADE
+  `);
 });
 
 // Tanpa ini Jest menggantung ("Jest did not exit one second after the test
