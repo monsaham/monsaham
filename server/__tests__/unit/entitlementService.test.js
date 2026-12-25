@@ -92,6 +92,14 @@ describe('entitlementService', () => {
     it.each([null, undefined])('tier %j mengembalikan false tanpa melempar', (tier) => {
       expect(EntitlementService.can(tier, 'quote.read')).toBe(false);
     });
+
+    it.each(['toString', 'constructor', '__proto__'])(
+      'kunci prototype %j gagal-tertutup tanpa TypeError',
+      (tier) => {
+        expect(EntitlementService.can(tier, 'quote.read')).toBe(false);
+        expect(EntitlementService.can(tier, 'alert.context')).toBe(false);
+      },
+    );
   });
 
   describe('maxActiveAlerts', () => {
@@ -114,5 +122,12 @@ describe('entitlementService', () => {
     it.each([null, undefined])('tier %j gagal-tertutup dengan kuota 0', (tier) => {
       expect(EntitlementService.maxActiveAlerts(tier)).toBe(0);
     });
+
+    it.each(['toString', 'constructor', '__proto__'])(
+      'kunci prototype %j gagal-tertutup dengan kuota 0',
+      (tier) => {
+        expect(EntitlementService.maxActiveAlerts(tier)).toBe(0);
+      },
+    );
   });
 });

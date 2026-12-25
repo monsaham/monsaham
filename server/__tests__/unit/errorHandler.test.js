@@ -31,6 +31,16 @@ describe('errorHandler', () => {
     expect(res.json).toHaveBeenCalledWith({ message: 'Invalid update' });
   });
 
+  it('SyntaxError internal tidak diubah menjadi 400 Invalid update', () => {
+    const error = new SyntaxError('Unexpected token in JSON at position 0');
+
+    errorHandler(error, {}, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ message: 'Internal server error' });
+    expect(res.json).not.toHaveBeenCalledWith({ message: 'Invalid update' });
+  });
+
   it('mengembalikan 400 untuk SequelizeValidationError', () => {
     const error = { name: 'SequelizeValidationError', errors: [{ message: 'symbol tidak valid' }] };
 
@@ -151,5 +161,20 @@ describe('errorHandler', () => {
     expect(loggedOutput).not.toContain('api.telegram.org');
     expect(res.status).toHaveBeenCalledWith(500);
     expect(JSON.stringify(res.json.mock.calls)).not.toContain(token);
+  });
+
+  it('tidak menulis DSN Postgres berisi password ke log', () => {
+    const dsn = 'postgres://monsaham:rahasia-db@127.0.0.1:5432/monsaham_dev';
+    const error = {
+      name: 'SequelizeConnectionError',
+      message: `connect ECONNREFUSED ${dsn}`,
+    };
+
+    errorHandler(error, {}, res, next);
+
+    const loggedOutput = JSON.stringify(console.error.mock.calls);
+    expect(loggedOutput).not.toContain('rahasia-db');
+    expect(loggedOutput).not.toContain(dsn);
+    expect(res.status).toHaveBeenCalledWith(500);
   });
 });

@@ -19,4 +19,22 @@ describe('helpers/sanitizeError', () => {
     expect(sanitizeErrorMessage(undefined)).toBe('unknown error');
     expect(sanitizeErrorMessage(null)).toBe('unknown error');
   });
+
+  it('menyensor DSN postgres:// yang memuat kredensial', () => {
+    const dsn = 'postgres://monsaham:rahasia-db@127.0.0.1:5432/monsaham_dev';
+    const sanitized = sanitizeErrorMessage(`SequelizeConnectionError: connect ${dsn} failed`);
+
+    expect(sanitized).not.toContain('rahasia-db');
+    expect(sanitized).not.toContain(dsn);
+    expect(sanitized).not.toContain('postgres://');
+  });
+
+  it('menyensor DSN postgresql:// yang memuat kredensial', () => {
+    const dsn = 'postgresql://monsaham:rahasia-db@db.internal:5432/monsaham';
+    const sanitized = sanitizeErrorMessage(`could not connect to ${dsn}`);
+
+    expect(sanitized).not.toContain('rahasia-db');
+    expect(sanitized).not.toContain(dsn);
+    expect(sanitized).not.toContain('postgresql://');
+  });
 });
