@@ -1,3 +1,15 @@
+function matchesSymbolRule(value) {
+  if (typeof value !== 'string' || value.length === 0) {
+    throw new Error('symbol wajib string tidak kosong');
+  }
+  if (this.isIndex === true) {
+    return;
+  }
+  if (!/^[A-Z]{4}$/.test(value)) {
+    throw new Error('symbol saham harus 4 huruf kapital');
+  }
+}
+
 module.exports = (sequelize, DataTypes) => {
   const Stock = sequelize.define('Stock', {
     symbol: {
@@ -5,7 +17,7 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: false,
       unique: true,
       validate: {
-        is: /^[A-Z]{4}$/,
+        matchesSymbolRule,
       },
     },
     name: {

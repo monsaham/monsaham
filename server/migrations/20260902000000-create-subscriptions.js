@@ -21,7 +21,9 @@ module.exports = {
     await queryInterface.sequelize.query(`
       ALTER TABLE "Subscriptions"
       ADD CONSTRAINT "Subscriptions_status_check"
-      CHECK (status IN ('pending_payment', 'active', 'expired', 'cancelled'))
+      CHECK (status IN ('pending_payment', 'active', 'expired', 'cancelled')),
+      ADD CONSTRAINT "Subscriptions_price_check"
+      CHECK (price >= 0)
     `);
 
     await queryInterface.sequelize.query(`

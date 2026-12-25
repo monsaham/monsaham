@@ -61,6 +61,8 @@ module.exports = {
         CHECK ((status = 'triggered') = ("triggeredAt" IS NOT NULL)),
       ADD CONSTRAINT "Alerts_triggeredPrice_check"
         CHECK (status <> 'triggered' OR "triggeredPrice" IS NOT NULL),
+      ADD CONSTRAINT "Alerts_triggeredPrice_positive_check"
+        CHECK ("triggeredPrice" IS NULL OR "triggeredPrice" > 0),
       ADD CONSTRAINT "Alerts_cancelledAt_check"
         CHECK ((status = 'cancelled') = ("cancelledAt" IS NOT NULL))
     `);

@@ -28,7 +28,9 @@ module.exports = {
     await queryInterface.sequelize.query(`
       ALTER TABLE "Analyses"
       ADD CONSTRAINT "Analyses_scope_check"
-      CHECK (scope IN ('alert_context'))
+      CHECK (scope IN ('alert_context')),
+      ADD CONSTRAINT "Analyses_tokensUsed_check"
+      CHECK ("tokensUsed" >= 0)
     `);
   },
 

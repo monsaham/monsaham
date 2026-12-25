@@ -28,7 +28,16 @@ module.exports = {
     await queryInterface.sequelize.query(`
       ALTER TABLE "PriceDailies"
       ADD CONSTRAINT "PriceDailies_ohlc_check"
-      CHECK (close > 0 AND low <= high)
+      CHECK (
+        open >= 0
+        AND high >= 0
+        AND low >= 0
+        AND close > 0
+        AND volume >= 0
+        AND low <= high
+        AND open BETWEEN low AND high
+        AND close BETWEEN low AND high
+      )
     `);
 
     await queryInterface.sequelize.query(`
