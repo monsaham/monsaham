@@ -418,3 +418,138 @@ describe('collectGitChanges', () => {
     assertAllowed('anti/7-github-actions-ci', changes);
   });
 });
+
+describe('pull_request merge-base diff', () => {
+  const checkerPath = path.join(__dirname, 'check-ownership.js');
+  let repoDir;
+  let shaB;
+  let staleTip;
+  let ciEditTip;
+
+  function git(args) {
+    const result = spawnSync('git', args, { cwd: repoDir, encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    return result.stdout.trim();
+  }
+
+  function changedPaths(changes) {
+    return [...new Set(changes.flatMap((item) => [item.path, item.oldPath].filter(Boolean)))].sort();
+  }
+
+  function runChecker({ argv = [], env = {} }) {
+    return spawnSync(process.execPath, [checkerPath, ...argv], {
+      cwd: repoDir,
+      encoding: 'utf8',
+      env: { ...process.env, ...env },
+    });
+  }
+
+  before(() => {
+    repoDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ownership-merge-base-'));
+    git(['init', '-b', 'main']);
+    git(['config', 'user.email', 'ci@example.test']);
+    git(['config', 'user.name', 'CI']);
+    fs.writeFileSync(path.join(repoDir, 'README.md'), 'base\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'A']);
+
+    git(['checkout', '-b', 'claude/test-stale']);
+    fs.mkdirSync(path.join(repoDir, 'server/models'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, 'server/models/foo.js'), 'foo\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'add foo model']);
+    staleTip = git(['rev-parse', 'HEAD']);
+
+    git(['checkout', 'main']);
+    fs.mkdirSync(path.join(repoDir, '.github/workflows'), { recursive: true });
+    fs.writeFileSync(path.join(repoDir, '.github/workflows/ci.yml'), 'name: CI\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'B']);
+    shaB = git(['rev-parse', 'HEAD']);
+
+    git(['checkout', '-b', 'claude/edits-ci']);
+    fs.writeFileSync(path.join(repoDir, '.github/workflows/ci.yml'), 'name: CI edited\n');
+    git(['add', '.']);
+    git(['commit', '-m', 'edit ci']);
+    ciEditTip = git(['rev-parse', 'HEAD']);
+  });
+
+  after(() => {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+  });
+
+  it('PR stale hanya melaporkan server/models/foo.js dan lolos ownership', () => {
+    const env = {
+      EVENT_NAME: 'pull_request',
+      HEAD_REF: 'claude/test-stale',
+      PR_BASE_SHA: shaB,
+      PR_HEAD_SHA: staleTip,
+    };
+    const result = runChecker({ env });
+    const output = `${result.stdout}\n${result.stderr}`;
+
+    const changes = collectGitChanges({
+      cwd: repoDir,
+      base: shaB,
+      head: staleTip,
+    });
+    assert.deepEqual(changedPaths(changes), ['server/models/foo.js']);
+    assert.equal(changes.some((item) => item.path === '.github/workflows/ci.yml'), false);
+    assert.equal(
+      checkOwnership({ branch: 'claude/test-stale', changes, repoRoot: repoDir }).ok,
+      true,
+    );
+
+    assert.equal(result.status, 0, output);
+    assert.match(result.stdout, /Ownership check passed for claude\/test-stale/);
+    assert.equal(output.includes('.github/workflows/ci.yml'), false);
+  });
+
+  it('PR yang benar-benar mengubah .github/workflows/ci.yml tetap gagal', () => {
+    const env = {
+      EVENT_NAME: 'pull_request',
+      HEAD_REF: 'claude/edits-ci',
+      PR_BASE_SHA: shaB,
+      PR_HEAD_SHA: ciEditTip,
+    };
+    const result = runChecker({ env });
+    const output = `${result.stdout}\n${result.stderr}`;
+
+    const changes = collectGitChanges({
+      cwd: repoDir,
+      base: shaB,
+      head: ciEditTip,
+    });
+    assert.equal(
+      changes.some((item) => item.path === '.github/workflows/ci.yml'),
+      true,
+      JSON.stringify(changes),
+    );
+    assert.equal(
+      checkOwnership({ branch: 'claude/edits-ci', changes, repoRoot: repoDir }).ok,
+      false,
+    );
+
+    assert.equal(result.status, 1, output);
+    assert.match(output, /\.github\/workflows\/ci\.yml/);
+    assert.match(output, /not allowed to change/);
+  });
+
+  it('CLI --branch --base --head memakai merge-base saat base sudah maju', () => {
+    const result = runChecker({
+      argv: ['--branch', 'claude/test-stale', '--base', shaB, '--head', staleTip],
+    });
+    const output = `${result.stdout}\n${result.stderr}`;
+
+    const changes = collectGitChanges({
+      cwd: repoDir,
+      base: shaB,
+      head: staleTip,
+    });
+    assert.deepEqual(changedPaths(changes), ['server/models/foo.js']);
+
+    assert.equal(result.status, 0, output);
+    assert.match(result.stdout, /Ownership check passed for claude\/test-stale \(1 change/);
+    assert.equal(output.includes('.github/workflows/ci.yml'), false);
+  });
+});
