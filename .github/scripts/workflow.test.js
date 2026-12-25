@@ -51,7 +51,28 @@ describe('CI workflow contract', () => {
     assert.match(yaml, /npm run test:e2e/);
     assert.match(yaml, /npm run test:coverage/);
     assert.equal(yaml.includes('--forceExit'), false);
-    assert.match(yaml, /node-version:\s*['"]?22/);
+  });
+
+  it('memakai Node.js 20 di ketiga job sesuai SPEC.md §9', () => {
+    const yaml = readWorkflow();
+    const versions = [...yaml.matchAll(/node-version:\s*['"]?(\d+)/g)].map((match) => match[1]);
+    assert.deepEqual(versions, ['20', '20', '20']);
+    assert.equal(yaml.includes("node-version: '22'"), false);
+    assert.equal(yaml.includes('node-version: "22"'), false);
+  });
+
+  it('menjalankan checker dari origin/main agar PR tidak bisa bypass skripnya sendiri', () => {
+    const yaml = readWorkflow();
+    assert.match(yaml, /git cat-file -e origin\/main:\.github\/scripts\/check-ownership\.js/);
+    assert.match(yaml, /git show origin\/main:\.github\/scripts\/check-ownership\.js/);
+    assert.match(yaml, /RUNNER_TEMP/);
+    assert.match(yaml, /node "\$TMP_SCRIPT"/);
+    assert.match(yaml, /[Bb]ootstrap/);
+    assert.match(yaml, /node \.github\/scripts\/check-ownership\.js/);
+    assert.match(yaml, /node --test \.github\/scripts\/\*\.test\.js/);
+    assert.match(yaml, /rm -f/);
+    assert.equal(yaml.includes('git checkout origin/main'), false);
+    assert.equal(yaml.includes('git checkout main'), false);
   });
 
   it('lint dan frontend bersifat kondisional dan jujur jika belum dikonfigurasi', () => {
@@ -59,5 +80,25 @@ describe('CI workflow contract', () => {
     assert.match(yaml, /lint is not configured yet|lint belum dikonfigurasi/i);
     assert.match(yaml, /client\/ is not configured yet|client\/ belum dikonfigurasi/i);
     assert.match(yaml, /client\/package\.json/);
+  });
+
+  it('client/ menjalankan npm ci paling banyak sekali', () => {
+    const yaml = readWorkflow();
+    const lintFrontend = yaml.slice(yaml.indexOf('name: Lint & Frontend'));
+    assert.ok(lintFrontend.length > 0, 'Lint & Frontend job must exist');
+
+    const lintStepStart = lintFrontend.indexOf('Lint if a lint script exists');
+    const frontendStepStart = lintFrontend.indexOf('Frontend install/build/test if client exists');
+    assert.ok(lintStepStart >= 0);
+    assert.ok(frontendStepStart > lintStepStart);
+
+    const lintStep = lintFrontend.slice(lintStepStart, frontendStepStart);
+    const frontendStep = lintFrontend.slice(frontendStepStart);
+
+    assert.equal(lintStep.includes("targets.push('client')"), false);
+    assert.equal(lintStep.includes('cwd: \'client\''), false);
+    assert.equal((frontendStep.match(/\['ci'\]|npm ci/g) || []).length, 1);
+    assert.match(lintFrontend, /lint is not configured yet/);
+    assert.match(lintFrontend, /client\/ is not configured yet/);
   });
 });
