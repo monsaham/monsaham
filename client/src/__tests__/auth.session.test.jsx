@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App.jsx';
@@ -58,8 +58,8 @@ describe('sesi auth, 401, dan login OTP', () => {
     setAccessToken(null);
   });
 
-  it('menyimpan token setelah verifyOtp sukses tanpa menulis Web Storage', async () => {
-    const localSetItem = vi.spyOn(Storage.prototype, 'setItem');
+  it('menyimpan hanya JWT ke sessionStorage setelah verifyOtp sukses', async () => {
+    const localSetItem = vi.spyOn(window.localStorage, 'setItem');
     renderApp('/login');
 
     fireEvent.change(screen.getByLabelText('Telegram ID'), { target: { value: '123456789' } });
@@ -69,8 +69,10 @@ describe('sesi auth, 401, dan login OTP', () => {
 
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
     expect(getAccessToken()).toBe('mock-access-token');
-    expect(localStorage.getItem('access_token')).toBeNull();
-    expect(sessionStorage.getItem('access_token')).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBe('mock-access-token');
+    expect(sessionStorage.getItem('tier')).toBeNull();
+    expect(sessionStorage.getItem('user')).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
     expect(localSetItem).not.toHaveBeenCalled();
   });
 
@@ -82,11 +84,33 @@ describe('sesi auth, 401, dan login OTP', () => {
     renderApp('/overview');
     expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
 
-    await expect(getMe()).rejects.toMatchObject({
-      response: { status: 401, data: { message: 'Token tidak valid' } },
+    await act(async () => {
+      await expect(getMe()).rejects.toMatchObject({
+        response: { status: 401, data: { message: 'Token tidak valid' } },
+      });
     });
 
     expect(getAccessToken()).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
+  });
+
+  it('401 pada /api/alerts?next=/api/auth/login tetap menghapus token dan redirect', async () => {
+    stubProductionEnv();
+    setAccessToken('session-token');
+    api.defaults.adapter = async (config) => rejectAxios(config, 401, { message: 'Token tidak valid' });
+
+    renderApp('/overview');
+    expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+
+    await act(async () => {
+      await expect(api.get('/api/alerts?next=/api/auth/login')).rejects.toMatchObject({
+        response: { status: 401, data: { message: 'Token tidak valid' } },
+      });
+    });
+
+    expect(getAccessToken()).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
     expect(await screen.findByRole('heading', { name: 'Masuk ke dashboard' })).toBeInTheDocument();
   });
 

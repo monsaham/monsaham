@@ -372,6 +372,22 @@ describe('api.js auth interceptor, getMe, 401, dan 403', () => {
       response: { status: 401, data: { message: 'Token tidak valid' } },
     });
     expect(getAccessToken()).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
+    expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it('401 pada URL ber-query /api/alerts?next=/api/auth/login tetap menghapus token', async () => {
+    stubProductionEnv();
+    setAccessToken('session-token');
+    const unauthorizedHandler = vi.fn();
+    setUnauthorizedHandler(unauthorizedHandler);
+    stubAdapter(async (config) => axiosFail(config, 401, { message: 'Token tidak valid' }));
+
+    await expect(api.get('/api/alerts?next=/api/auth/login')).rejects.toMatchObject({
+      response: { status: 401, data: { message: 'Token tidak valid' } },
+    });
+    expect(getAccessToken()).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBeNull();
     expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
   });
 
@@ -409,15 +425,39 @@ describe('api.js auth interceptor, getMe, 401, dan 403', () => {
     expect(getAccessToken()).toBe('session-token');
   });
 
-  it('setAccessToken tidak menulis JWT ke localStorage atau sessionStorage', () => {
-    const localSetItem = vi.spyOn(Storage.prototype, 'setItem');
+  it('setAccessToken menulis JWT hanya ke sessionStorage', () => {
+    const localSetItem = vi.spyOn(window.localStorage, 'setItem');
 
     setAccessToken('session-token');
 
     expect(getAccessToken()).toBe('session-token');
-    expect(localStorage.getItem('access_token')).toBeNull();
-    expect(sessionStorage.getItem('access_token')).toBeNull();
+    expect(sessionStorage.getItem('monsaham_access_token')).toBe('session-token');
+    expect(sessionStorage.getItem('tier')).toBeNull();
+    expect(localStorage.getItem('monsaham_access_token')).toBeNull();
     expect(localSetItem).not.toHaveBeenCalled();
+  });
+
+  it('getAccessToken hydrate dari sessionStorage saat memori kosong', () => {
+    sessionStorage.setItem('monsaham_access_token', 'stored-token');
+
+    expect(getAccessToken()).toBe('stored-token');
+  });
+
+  it('setAccessToken tetap di memori jika sessionStorage melempar error', () => {
+    vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
+      throw new Error('sessionStorage blocked');
+    });
+    vi.spyOn(window.sessionStorage, 'getItem').mockImplementation(() => {
+      throw new Error('sessionStorage blocked');
+    });
+    vi.spyOn(window.sessionStorage, 'removeItem').mockImplementation(() => {
+      throw new Error('sessionStorage blocked');
+    });
+
+    expect(() => setAccessToken('session-token')).not.toThrow();
+    expect(getAccessToken()).toBe('session-token');
+    expect(() => setAccessToken(null)).not.toThrow();
+    expect(getAccessToken()).toBeNull();
   });
 });
 
