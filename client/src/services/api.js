@@ -4,6 +4,9 @@ const MOCK_OTP_CODE = '123456';
 const OTP_MAX_ATTEMPTS = 3;
 const mockFailedAttempts = new Map();
 
+let accessToken = null;
+let unauthorizedHandler = null;
+
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '',
 });
@@ -35,9 +38,61 @@ function isPositiveDigits(value) {
   return /^[1-9][0-9]*$/.test(String(value));
 }
 
+function setAccessToken(token) {
+  accessToken = token || null;
+}
+
+function getAccessToken() {
+  return accessToken;
+}
+
+function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = handler;
+}
+
+function isPublicAuthUrl(url) {
+  const path = String(url || '');
+  return path.includes('/api/auth/request-otp')
+    || path.includes('/api/auth/verify-otp')
+    || path.includes('/api/auth/login');
+}
+
 function resetMockAuthState() {
   mockFailedAttempts.clear();
 }
+
+api.interceptors.request.use((config) => {
+  if (!isMockEnabled()) {
+    assertApiConfigured();
+    config.baseURL = readApiBaseUrl();
+  }
+
+  const token = getAccessToken();
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  } else if (config.headers) {
+    delete config.headers.Authorization;
+  }
+
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const requestUrl = error.config?.url;
+
+    if (status === 401 && !isPublicAuthUrl(requestUrl)) {
+      setAccessToken(null);
+      if (unauthorizedHandler) {
+        unauthorizedHandler();
+      }
+    }
+
+    return Promise.reject(error);
+  },
+);
 
 async function mockRequestOtp(telegramId) {
   if (!isPositiveDigits(telegramId)) {
@@ -82,6 +137,21 @@ async function mockVerifyOtp(telegramId, code) {
   };
 }
 
+async function mockGetMe() {
+  return {
+    message: 'OK',
+    data: {
+      id: 1,
+      telegramId: '123456789',
+      name: 'Pengguna Mock',
+      tier: 'trial',
+      expiresAt: '2026-12-31T00:00:00.000Z',
+      activeAlerts: 0,
+      alertLimit: 50,
+    },
+  };
+}
+
 async function requestOtp(telegramId) {
   if (isMockEnabled()) {
     return mockRequestOtp(telegramId);
@@ -100,5 +170,23 @@ async function verifyOtp(telegramId, code) {
   return response.data;
 }
 
-export { api, requestOtp, resetMockAuthState, verifyOtp };
+async function getMe() {
+  if (isMockEnabled()) {
+    return mockGetMe();
+  }
+  assertApiConfigured();
+  const response = await api.get('/api/me');
+  return response.data;
+}
+
+export {
+  api,
+  getAccessToken,
+  getMe,
+  requestOtp,
+  resetMockAuthState,
+  setAccessToken,
+  setUnauthorizedHandler,
+  verifyOtp,
+};
 export default api;
